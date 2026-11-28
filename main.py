@@ -238,17 +238,22 @@ celltypes = {
     "strong enemy": {"desc": "Turns into a normal enemy when it dies."},
     "balanced enemy": {"desc": "Turns into a weak enemy when it dies."},
     "picker": {"desc": "Picker tool."},
+    "crash": {"desc": "Crashes the game when moved"},
+    "crash mover": {"desc": "A Mover that crashes the game when it cannot move"},
+    "crash puller": {"desc": "A Puller that crashes the game when it cannot move"},
+    "auto crash": {"desc": "Attempts to crash the game every tick"},
 }
 
 subcategories = {
-    "movers": ["mover", "slow mover", "fast mover", "super mover", "helix", "skidhi 90", "leaper", "hydra", "player mover", "purple mover", "bird", "bee", "advancer"],
+    "movers": ["mover", "slow mover", "fast mover", "super mover", "helix", "skidhi 90", "leaper", "hydra", "player mover", "purple mover", "bird", "bee", "crash mover", "advancer"],
     "players": ["player", "player mover", "anti player", "pull player"],
     "nudgers": ["nudger"],
     "other movers": ["inertia", "rotatable inertia"],
     "crushers": ["crusher"],
-    "pullers": ["puller", "slow puller", "fast puller", "super puller", "leaper puller", "advancer"],
+    "pullers": ["puller", "slow puller", "fast puller", "super puller", "leaper puller", "crash puller", "advancer"],
     "pushables": ["push", "zero directional", "one directional", "two directional", "slide",
-                  "three directional", "random push", "arrow", "helix", "lichen"],
+                  "three directional", "random push", "arrow"],
+    "other pushables": ["helix", "lichen", "crash"],
     "coins": ["coin", "coin extractor", "super coin extractor", "coin diverger", "anti coin", "adjustable coin", "walrus coin", "chocolate coin"],
     "weights": ["weight", "anti weight", "bias", "gold", "lead", "nano weight", "anti nano weight"
                 , "resistance", "conductance", "bread", "adjustable weight", "a weight"],
@@ -280,6 +285,7 @@ subcategories = {
     "storing": ["storage", "self", "meta", "void", "metageneratable", "ifier"],
     "repulsors": ["repulsor"],
     "impulsors": ["impulsor"],
+    "crashers": ["crash", "crash mover", "crash puller", "auto crash"],
     "other": ["texter"],
     "brightness": ["light", "dark", "night"],
     "converters": ["converter"],
@@ -290,7 +296,7 @@ subcategories = {
 
 categories = {
     "Tools": [subcategories["basic tools"], images["eraser"]],
-    "Base": [subcategories["pushables"], subcategories["weights"], subcategories["walls"], images["push"]],
+    "Base": [subcategories["pushables"], subcategories["weights"], subcategories["walls"], subcategories["other pushables"], images["push"]],
     "Movers": [subcategories["movers"], subcategories["pullers"], subcategories["crushers"], subcategories["nudgers"], subcategories["players"], subcategories["other movers"], images["mover"]],
     "Recreation": [subcategories["generators"], subcategories["super generators"], subcategories["converters"], subcategories["generatables"],
                    images["generator"]],
@@ -302,7 +308,7 @@ categories = {
     "Destroyers": [subcategories["trashes"], subcategories["enemies"], images["trash"]],
     "Divergers": [subcategories["divergers"], subcategories["forkers"], subcategories["spooners"], subcategories["coin divergers"], images["curve diverger"]],
     "Effect Givers": [subcategories["freezers"], subcategories["disablers"], subcategories["electrocutors"], images["freezer"]],
-    "Other": [subcategories["storing"], subcategories["brightness"], subcategories["coins"], subcategories["logic arrows"], subcategories["other"],
+    "Other": [subcategories["storing"], subcategories["brightness"], subcategories["coins"], subcategories["logic arrows"], subcategories["crashers"], subcategories["other"],
               images["void"]],
 }
 

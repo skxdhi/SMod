@@ -56,16 +56,19 @@ chunks = {
     "generator": ["cw generator", "ccw generator", "single cell generator"],
     "super generator": ["cw super generator", "ccw super generator"],
     "mover": ["leaper", "hydra", "skidhi 90", "slow mover", "player mover",
-              "crusher", "purple mover", "bird", "bee", "fast mover"],
+              "crusher", "purple mover", "bird", "bee", "fast mover", "crash mover"],
     "freezer": ["winter"],
     "thawer": ["summer"],
     "steer": ["player mover"],
     "player": ["anti player", "pull player"],
-    "puller": ["advancer", "leaper puller", "slow puller", "fast puller"],
+    "puller": ["advancer", "leaper puller", "slow puller", "fast puller", "crash puller"],
     "inertia": ["rotatable inertia"],
     "logic arrows": ["la source", "la arrow", "la blocker"],
     "disabler": ["ifier"],
 }
+
+def crash():
+    while True: pass
 
 tags = {}
 def add_tag(tag, pairs):
@@ -393,6 +396,7 @@ subticks = [
     make_subtick("disabler"),
     make_subtick("electrocutor"),
     make_subtick("copper"),
+    make_subtick("auto crash"),
     make_subtick("logic arrows", simul=True, groups=[["la source", "la arrow"], ["la blocker"]]),
     make_subtick("converter",directional=True),
     make_subtick("mirror",directional=True),
@@ -1277,6 +1281,9 @@ class Grid:
                     flags["replacecell"] = None
                 flags["break"] = True
 
+        if cell.name == "crash":
+            crash()
+
         if front_cell is not None:
             if front_cell.name in ["mover", "leaper", "hydra", "skidhi 90", "player mover", "advancer", "crusher",
                                    "purple mover", "fast mover"] and not front_cell.effects.frozen:
@@ -1451,6 +1458,9 @@ class Grid:
             if flags["force"] == 1:
                 flags["force"] = 0
 
+        if cell.name == "crash":
+            crash()
+
         if back_cell is not None:
             if back_cell.name in ["puller", "advancer", "fast puller", "leaper puller"] and not cell.effects.frozen:
                 if back_cell.direction == ddir:
@@ -1604,6 +1614,9 @@ class Grid:
             if not ok:
                 self.eat_cell(x, y, x, y)
                 self[x, y] = None
+        elif cell.name == "crash mover":
+            ok = self.push_cell(x, y, to_vec(cell.direction))
+            if not ok: crash()
 
     def get_player_input(self):
         if not player_input:
@@ -1678,6 +1691,9 @@ class Grid:
                 success = self.pull_cell(cell.x, cell.y, to_vec(cell.direction), {"force": math.inf})
                 if self[cell.x, cell.y] is not cell:
                     break
+        elif cell.name == "crash puller":
+            ok = self.pull_cell(x, y, to_vec(cell.direction))
+            if not ok: crash()
 
     def DoRotator(self, x, y, cell):
         if cell.name == "adjustable rotator":
@@ -1743,6 +1759,9 @@ class Grid:
     def DoHelix(self, x, y, amt):
         if self[x, y] is None: return
         self.push_cell(x, y, to_vec(self[x, y].direction))
+
+    def DoAutoCrash(self, x, y, cell):
+        crash()
 
     def DoSuperMover(self, x, y, cell):
         self.DoMover(x, y, cell)
