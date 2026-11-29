@@ -8,7 +8,7 @@ def compose(*functions):
     return functools.reduce(lambda f, g: lambda x: f(g(x)), functions)
 
 def raise_random_error():
-    raise RuntimeError("You got omega trash'd")
+    raise RuntimeError("You got omega'd")
 
 def get_darkest_color(surface: pygame.Surface):
     with pygame.PixelArray(surface) as pixel_array:
