@@ -1924,7 +1924,9 @@ class Grid:
         if cell.name == "la source":
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
             for k, (i, j, c) in neighbor_func(x, y).items():
-                self.la_power_cell(c, to_side(c.direction, k))
+                if c is not None:
+                    self.la_power_cell(c, to_side(c.direction, k))
+                
         if cell.name == "la arrow":
             nx, ny, ndir, end_vars = self.step_forward(x, y, to_vec(cell.direction))
             ncell = end_vars["end"]
