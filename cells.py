@@ -340,6 +340,9 @@ class Cell:
                 else:
                     target[key] = value
 
+    def set(self, other):
+        self.__dict__.update(dict(other.__dict__))
+
     @property
     def empty(self):
         return False
@@ -622,63 +625,62 @@ class Grid:
             l[i] = (x+v.x, y+v.y, self[x+v.x, y+v.y])
         return l
 
-    def la_power_cell(self, x, y, side=None):
-        if self[x, y] is not None:
-            if side is not None and is_unbreakable(self[x, y], "la power", side): return
-            if self[x, y].name[0:3] != "la ": return
-            self[x, y].vars["la_powered"] = True
-            self[x, y].vars["was_powered"] = True
+    def la_power_cell(self, cell, side=None):
+        if cell is not None:
+            if side is not None and is_unbreakable(cell, "la power", side): return
+            if cell.name[0:3] != "la ": return
+            cell.vars["la_powered"] = True
+            cell.vars["was_powered"] = True
 
-    def la_unpower_cell(self, x, y, side=None):
-        if self[x, y] is not None:
-            if side is not None and is_unbreakable(self[x, y], "la power", side): return
-            if self[x, y].name[0:3] != "la ": return
-            self[x, y].vars["la_powered"] = False
-            self[x, y].vars["was_powered"] = False
+    def la_unpower_cell(self, cell, side=None):
+        if cell is not None:
+            if side is not None and is_unbreakable(cell, "la power", side): return
+            if cell.name[0:3] != "la ": return
+            cell.vars["la_powered"] = False
+            cell.vars["was_powered"] = False
 
-    def electrocute_cell(self, x, y, amount, side=None):
-        if self[x, y] is not None:
-            if side is not None and is_unbreakable(self[x, y], "electrocute", side): return
-            if self[x, y].effects.coppered: return
-            self[x, y].effects.electrocuted = [True, amount]
+    def electrocute_cell(self, cell, amount, side=None):
+        if cell is not None:
+            if side is not None and is_unbreakable(cell, "electrocute", side): return
+            if cell.effects.coppered: return
+            cell.effects.electrocuted = [True, amount]
 
-    def copper_cell(self, x, y, side=None):
-        if self[x, y] is not None:
-            if side is not None and is_unbreakable(self[x, y], "copper", side): return
-            self[x, y].effects.coppered = True
-            self[x, y].effects.electrocuted = False
+    def copper_cell(self, cell, side=None):
+        if cell is not None:
+            if side is not None and is_unbreakable(cell, "copper", side): return
+            cell.effects.coppered = True
+            cell.effects.electrocuted = False
 
-    def freeze_cell(self, x, y, side=None):
-        if self[x, y] is not None:
-            if side is not None and is_unbreakable(self[x, y], "freeze", side): return
-            if self[x, y].effects.thawed: return
-            self[x, y].effects.frozen = True
+    def freeze_cell(self, cell, side=None):
+        if cell is not None:
+            if side is not None and is_unbreakable(cell, "freeze", side): return
+            if cell.effects.thawed: return
+            cell.effects.frozen = True
 
-    def thaw_cell(self, x, y, side=None):
-        if self[x, y] is not None:
-            if side is not None and is_unbreakable(self[x, y], "thaw", side): return
-            self[x, y].effects.thawed = True
-            self[x, y].effects.frozen = False
+    def thaw_cell(self, cell, side=None):
+        if cell is not None:
+            if side is not None and is_unbreakable(cell, "thaw", side): return
+            cell.effects.thawed = True
+            cell.effects.frozen = False
 
-    def rotate_cell(self, x, y, amt, side=None):
+    def rotate_cell(self, cell, amt, side=None):
         if amt == 0: return
-        if self[x, y] is not None:
-            if side is not None and is_unbreakable(self[x, y], "rotate", side): return
-            if self[x, y].name == "gyro":
-                applied = self.take_srot(self[x, y], amt)
+        if cell is not None:
+            if side is not None and is_unbreakable(cell, "rotate", side): return
+            if cell.name == "gyro":
+                applied = self.take_srot(cell, amt)
                 if applied != 0:
-                    queue_task("postrotate", lambda: self.DoGyro(x, y, applied))
+                    queue_task("postrotate", lambda: self.DoGyro(cell, applied))
                 return
-            if self[x, y].name == "helix":
-                queue_task("postrotate", lambda: self.DoHelix(x, y, amt))
+            if cell.name == "helix":
+                queue_task("postrotate", lambda: self.DoHelix(cell, amt))
                 return
-            if self[x, y].name == "rotatable inertia":
-                if self[x, y].vars.get("momentum"):
-                    self[x, y].vars["momentum"]["direction"].rotate(self.take_srot(self[x, y], amt))
-            self.rotate_cell_raw(x, y, amt, side)
+            if cell.name == "rotatable inertia":
+                if cell.vars.get("momentum"):
+                    cell.vars["momentum"]["direction"].rotate(self.take_srot(cell, amt))
+            self.rotate_cell_raw(cell, amt, side)
 
-    def w_rotate_cell(self, x, y, amt, side=None):
-        cell = self[x, y]
+    def w_rotate_cell(self, cell, amt, side=None):
         if cell is None: return
         if side is not None and is_unbreakable(cell, "rotate", side): return
 
@@ -687,7 +689,7 @@ class Grid:
         cell.vars["wrot"] = total - applied
 
         if applied != 0:
-            self.rotate_cell(x, y, applied, side)
+            self.rotate_cell(cell, applied, side)
 
     def take_srot(self, cell, amt):
         total = cell.vars.get("srot", 0) + amt
@@ -695,28 +697,26 @@ class Grid:
         cell.vars["srot"] = total - applied
         return applied
 
-    def rotate_cell_raw(self, x, y, amt, side):
-        cell = self[x, y]
+    def rotate_cell_raw(self, cell, amt, side):
         if cell is None: return
         if side is not None and is_unbreakable(cell, "rotate", side): return
 
         applied = self.take_srot(cell, amt)
         if applied != 0:
-            self[x, y].direction += applied
+            cell.direction += applied
 
-    def redirect_cell(self, x, y, direction, side):
-        if self[x, y] is not None:
-            if is_unbreakable(self[x, y], "redirect", side): return
-            self[x, y].direction = direction
+    def redirect_cell(self, cell, direction, side):
+        if cell is not None:
+            if is_unbreakable(cell, "redirect", side): return
+            cell.direction = direction
 
-    def disable_cell(self, x, y):
-        cell = self[x, y]
+    def disable_cell(self, cell):
         if cell is None: return
         if cell.name == "disablestorage": return
         if cell.effects.enabled: return
         if get_tag(cell.name, "cannot_disable"): return
-        oldx = cell.oldx if cell.oldx is not None else x
-        oldy = cell.oldy if cell.oldy is not None else y
+        oldx = cell.oldx if cell.oldx is not None else cell.x
+        oldy = cell.oldy if cell.oldy is not None else cell.y
         cell.effects.disabled = True
         new_cell = Cell(
             cell.direction,
@@ -728,36 +728,34 @@ class Grid:
             eaten=list(cell.eaten),
         )
         new_cell.storing = cell.copy()
-        self[x, y] = new_cell
+        cell.set(new_cell)
 
-    def ify_cell(self, x, y, ify):
-        cell = self[x, y]
+    def ify_cell(self, cell, ify):
         if cell is None: return
         if cell.vars.get("ify", None) is not None: return
         if cell.effects.enabled: return
         if get_tag(cell.name, "cannot_disable"): return
         if ify is None: return
 
-        oldx = cell.oldx if cell.oldx is not None else x
-        oldy = cell.oldy if cell.oldy is not None else y
+        oldx = cell.oldx if cell.oldx is not None else cell.x
+        oldy = cell.oldy if cell.oldy is not None else cell.y
 
         ify = ify.copy()
         ify.oldx = oldx
         ify.oldy = oldy
         ify.vars["ify"] = cell
 
-        self[x, y] = ify
+        cell.set(ify)
 
-    def enable_cell(self, x, y):
-        cell = self[x, y]
+    def enable_cell(self, cell):
         if cell is None: return
         if cell.name == "disablestorage":
-            self[x, y] = cell.storing_raw
+            cell.set(cell.storing_raw)
         if cell.vars.get("ify", None) is not None:
-            cell.vars["ify"].oldx = self[x, y].oldx
-            cell.vars["ify"].oldy = self[x, y].oldy
-            self[x, y] = cell.vars["ify"]
-        self[x, y].effects.enabled = True
+            cell.vars["ify"].oldx = cell.oldx
+            cell.vars["ify"].oldy = cell.oldy
+            cell.set(cell.vars["ify"])
+        cell.effects.enabled = True
 
     def eat_cell(self, x, y, tx, ty):
         if self[x, y] is None: return
@@ -1550,12 +1548,12 @@ class Grid:
             if cell.direction % 2 != 0:
                 ok = self.push_cell(x, y, to_vec(cell.direction))
                 if not ok:
-                    self.rotate_cell(x, y, 1)
+                    self.rotate_cell(cell, 1)
                 return
             if self.ticks % 2 == 1:
                 ok = self.push_cell(x, y, to_vec(cell.direction))
                 if not ok:
-                    self.rotate_cell(x, y, 1)
+                    self.rotate_cell(cell, 1)
             if self.ticks % 4 == 0:
                 self.push_cell(x, y, to_vec(1))
             if self.ticks % 4 == 2:
@@ -1564,7 +1562,7 @@ class Grid:
             if cell.direction % 2 != 0:
                 ok = self.push_cell(x, y, to_vec(cell.direction))
                 if not ok:
-                    self.rotate_cell(x, y, 1)
+                    self.rotate_cell(cell, 1)
                 return
             if self.ticks % 2 == 0:
                 if cell.direction == 0:
@@ -1702,7 +1700,7 @@ class Grid:
             for k, (i, j, c) in neighbor_func(x, y).items():
                 if not c: continue
                 force_dir = to_dir(Vector(i - x, j - y))
-                self.rotate_cell(i, j, current_rot, to_side(c.direction, force_dir))
+                self.rotate_cell(c, current_rot, to_side(c.direction, force_dir))
             return
         if "ana" in cell.name or "kata" in cell.name:
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_neighbors
@@ -1712,7 +1710,7 @@ class Grid:
             for k, (i, j, c) in neighbor_func(x, y).items():
                 if not c: continue
                 force_dir = to_dir(Vector(i - x, j - y))
-                self.w_rotate_cell(i, j, current_w_rot, to_side(c.direction, force_dir))
+                self.w_rotate_cell(c, current_w_rot, to_side(c.direction, force_dir))
             return
         rotation = next(
             (val for key, val in {"22.5": 22.5, "45": 45, "90": 90, "135": 135, "180": 180, "360": 360}.items() if key in cell.name),
@@ -1734,8 +1732,8 @@ class Grid:
                 r_f = -r_f
                 r_b = -r_b
 
-            if f is not None: self.rotate_cell(fx, fy, r_f, to_side(f.direction, cell.direction))
-            if b is not None: self.rotate_cell(bx, by, r_b, to_side(b.direction, (cell.direction + 2) % 4))
+            if f is not None: self.rotate_cell(self[fx, fy], r_f, to_side(f.direction, cell.direction))
+            if b is not None: self.rotate_cell(self[bx, by], r_b, to_side(b.direction, (cell.direction + 2) % 4))
             cell.noupdate = True
             return
 
@@ -1751,14 +1749,14 @@ class Grid:
                 current_rot = rotation
 
             force_dir = to_dir(Vector(i - x, j - y))
-            self.rotate_cell(i, j, current_rot, to_side(c.direction, force_dir))
+            self.rotate_cell(c, current_rot, to_side(c.direction, force_dir))
 
-    def DoGyro(self, x, y, amt):
-        self.do_basic_gear(x, y, amt)
+    def DoGyro(self, cell, amt):
+        self.do_basic_gear(cell.x, cell.y, amt)
 
-    def DoHelix(self, x, y, amt):
-        if self[x, y] is None: return
-        self.push_cell(x, y, to_vec(self[x, y].direction))
+    def DoHelix(self, cell, amt):
+        if cell is None: return
+        self.push_cell(cell.x, cell.y, to_vec(cell.direction))
 
     def DoAutoCrash(self, x, y, cell):
         crash()
@@ -1874,80 +1872,69 @@ class Grid:
     def DoRedirector(self, x, y, cell):
         neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
         for k, (i, j, c) in neighbor_func(x, y).items():
-            if not c: continue
-            self.redirect_cell(i, j, cell.direction, to_side(c.direction, k))
+            self.redirect_cell(c, cell.direction, to_side(c.direction, k))
 
     def DoThawer(self, x, y, cell):
         if cell.name == "thawer":
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
             for k, (i, j, c) in neighbor_func(x, y).items():
-                if not c: continue
-                self.thaw_cell(i, j, to_side(c.direction, k))
+                self.thaw_cell(c, to_side(c.direction, k))
         elif cell.name == "summer":
             for nx, ny, ncell in self:
-                if not ncell: continue
-                self.thaw_cell(nx, ny)
+                self.thaw_cell(ncell)
 
     def DoFreezer(self, x, y, cell):
         if cell.name == "freezer":
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
             for k, (i, j, c) in neighbor_func(x, y).items():
-                if not c: continue
-                self.freeze_cell(i, j, to_side(c.direction, k))
+                self.freeze_cell(c, to_side(c.direction, k))
         elif cell.name == "winter":
             for nx, ny, ncell in self:
-                if not ncell: continue
-                self.freeze_cell(nx, ny)
+                self.freeze_cell(ncell)
 
     def DoElectrocutor(self, x, y, cell):
         if cell.name == "electrocutor":
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
             for k, (i, j, c) in neighbor_func(x, y).items():
-                if not c: continue
-                self.electrocute_cell(i, j, cell.properties["Numerator"]/cell.properties["Denominator"], to_side(c.direction, k))
+                self.electrocute_cell(c, cell.properties["Numerator"]/cell.properties["Denominator"], to_side(c.direction, k))
 
     def DoCopper(self, x, y, cell):
         if cell.name == "copper":
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
             for k, (i, j, c) in neighbor_func(x, y).items():
-                if not c: continue
-                self.copper_cell(i, j, to_side(c.direction, k))
+                self.copper_cell(c, to_side(c.direction, k))
 
     def DoDisabler(self, x, y, cell):
         if cell.name == "disabler":
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
             for k, (i, j, c) in neighbor_func(x, y).items():
-                if not c: continue
-                self.disable_cell(i, j)
+                self.disable_cell(c)
         if cell.name == "ifier":
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
             for k, (i, j, c) in neighbor_func(x, y).items():
-                if not c: continue
-                self.ify_cell(i, j, cell.storing)
+                self.ify_cell(c, cell.storing)
 
     def DoEnabler(self, x, y, cell):
         if cell.name == "enabler":
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
             for k, (i, j, c) in neighbor_func(x, y).items():
-                if not c: continue
-                self.enable_cell(i, j)
+                self.enable_cell(c)
 
     def DoLogicArrows(self, x, y, cell):
         if cell.name == "la source":
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
             for k, (i, j, c) in neighbor_func(x, y).items():
-                if not c: continue
-                self.la_power_cell(i, j, to_side(c.direction, k))
+                self.la_power_cell(c, to_side(c.direction, k))
         if cell.name == "la arrow":
             nx, ny, ndir, end_vars = self.step_forward(x, y, to_vec(cell.direction))
             ncell = end_vars["end"]
             if ncell and cell.vars.get("la_powered", False):
-                self.la_power_cell(nx, ny, to_side(ncell.direction, to_dir(ndir)))
+                self.la_power_cell(cell, to_side(ncell.direction, to_dir(ndir)))
         if cell.name == "la blocker":
             nx, ny, ndir, end_vars = self.step_forward(x, y, to_vec(cell.direction))
             ncell = end_vars["end"]
             if ncell and cell.vars.get("la_powered", False):
-                self.la_unpower_cell(nx, ny, to_side(ncell.direction, to_dir(ndir)))
+                self.la_unpower_cell(cell, to_side(ncell.direction, to_dir(ndir)))
 
     def do_basic_gear(self, gear_x, gear_y, rotation):
         neighbors = self.get_surrounding(gear_x, gear_y)
@@ -1963,7 +1950,7 @@ class Grid:
         ring = [i for i, (_, _, c) in neighbors.items() if c is None or c.name != "jelly"]
         steps = round(rotation * 2)
 
-        self.rotate_cell_raw(gear_x, gear_y, rotation, 0)
+        self.rotate_cell_raw(self[gear_x, gear_y], rotation, 0)
 
         for i in ring:
             nx, ny, _ = neighbors[i]
@@ -1976,7 +1963,7 @@ class Grid:
             to_copy = cell.copy()
             to_copy.anim_center = (gear_x, gear_y)
             self[tx, ty] = to_copy
-            self.rotate_cell(tx, ty, rotation, to_side(to_copy.direction, i))
+            self.rotate_cell(self[tx, ty], rotation, to_side(to_copy.direction, i))
 
     def DoGear(self, x, y, cell):
         rotation = (-1 if "ccw" in cell.name else (1 if "cw" in cell.name else (2 if "180" in cell.name else 0)))
