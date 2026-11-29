@@ -290,6 +290,7 @@ subcategories = {
     "brightness": ["light", "dark", "night"],
     "converters": ["converter"],
     "logic arrows": ["la source", "la arrow", "la blocker"],
+    "omegas": ["omega trash"],
 
     "basic tools": ["eraser", "picker"]
 }
@@ -308,8 +309,9 @@ categories = {
     "Destroyers": [subcategories["trashes"], subcategories["enemies"], images["trash"]],
     "Divergers": [subcategories["divergers"], subcategories["forkers"], subcategories["spooners"], subcategories["coin divergers"], images["curve diverger"]],
     "Effect Givers": [subcategories["freezers"], subcategories["disablers"], subcategories["electrocutors"], images["freezer"]],
-    "Other": [subcategories["storing"], subcategories["brightness"], subcategories["coins"], subcategories["logic arrows"], subcategories["crashers"], subcategories["other"],
-              images["void"]],
+    "Other": [subcategories["storing"], subcategories["brightness"], subcategories["coins"],
+              subcategories["logic arrows"], subcategories["crashers"], subcategories["omegas"],
+              subcategories["other"], images["void"]],
 }
 
 def holding_tool():
