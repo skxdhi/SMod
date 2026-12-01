@@ -242,6 +242,7 @@ celltypes = {
     "crash mover": {"desc": "A Mover that crashes the game when it cannot move"},
     "crash puller": {"desc": "A Puller that crashes the game when it cannot move"},
     "auto crash": {"desc": "Attempts to crash the game every tick"},
+    "omega": {"desc": "Deletes the runtime of the game when pushed"},
 }
 
 subcategories = {
@@ -290,7 +291,7 @@ subcategories = {
     "brightness": ["light", "dark", "night"],
     "converters": ["converter"],
     "logic arrows": ["la source", "la arrow", "la blocker"],
-    "omegas": ["omega trash"],
+    "omegas": ["omega","omega trash",],
 
     "basic tools": ["eraser", "picker"]
 }

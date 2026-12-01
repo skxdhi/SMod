@@ -1281,6 +1281,8 @@ class Grid:
 
         if cell.name == "crash":
             crash()
+        if cell.name == "omega":
+            raise_random_error()
 
         if front_cell is not None:
             if front_cell.name in ["mover", "leaper", "hydra", "skidhi 90", "player mover", "advancer", "crusher",
