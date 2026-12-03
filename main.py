@@ -149,7 +149,7 @@ celltypes = {
     "puller": {
         "desc": "A Mover that moves the row behind it forwards instead of the row in front of it; Stops if there is a cell in the way."},
     "player": {"desc": "Moves depending on which arrow key you press."},
-    "disabler": {"desc": "Makes neighboring cells act like push cells."},
+    "disabler": {"desc": "Makes adjacent cells act like push cells."},
     "enabler": {"desc": "Prevents adjacent cells from being disabled."},
     "ana rotator": {"desc": "When cells are rotated by this cell twice they get rotated 180 degrees clockwise."},
     "kata rotator": {
@@ -238,11 +238,15 @@ celltypes = {
     "strong enemy": {"desc": "Turns into a normal enemy when it dies."},
     "balanced enemy": {"desc": "Turns into a weak enemy when it dies."},
     "picker": {"desc": "Picker tool."},
-    "crash": {"desc": "Crashes the game when moved"},
-    "crash mover": {"desc": "A Mover that crashes the game when it cannot move"},
-    "crash puller": {"desc": "A Puller that crashes the game when it cannot move"},
-    "auto crash": {"desc": "Attempts to crash the game every tick"},
-    "omega": {"desc": "Deletes the runtime of the game when pushed"},
+    "crash": {"desc": "Lags out the game when moved."},
+    "crash mover": {"desc": "A Mover that lags out the game when it cannot move."},
+    "crash puller": {"desc": "A Puller that lags out the game when it cannot move."},
+    "auto crash": {"desc": "Attempts to lag out the game every tick."},
+    "omega": {"desc": "Deletes the runtime of the game when pushed."},
+    "driller": {"desc": "A Nudger that swaps with the cell in front of it when it is blocked."},
+    "slow driller": {"desc": "A Driller that moves every other tick."},
+    "fast driller": {"desc": "A Driller that moves forward twice, (NOT THE SAME AS THE DRILLER LEAPER)."},
+    "super driller": {"desc": "A Driller that moves forward until it cannot anymore."},
 }
 
 subcategories = {
@@ -252,6 +256,7 @@ subcategories = {
     "other movers": ["inertia", "rotatable inertia"],
     "crushers": ["crusher"],
     "pullers": ["puller", "slow puller", "fast puller", "super puller", "leaper puller", "crash puller", "advancer"],
+    "drillers": ["driller", "slow driller", "fast driller", "super driller"],
     "pushables": ["push", "zero directional", "one directional", "two directional", "slide",
                   "three directional", "random push", "arrow"],
     "other pushables": ["helix", "lichen", "crash"],
@@ -299,7 +304,7 @@ subcategories = {
 categories = {
     "Tools": [subcategories["basic tools"], images["eraser"]],
     "Base": [subcategories["pushables"], subcategories["weights"], subcategories["walls"], subcategories["other pushables"], images["push"]],
-    "Movers": [subcategories["movers"], subcategories["pullers"], subcategories["crushers"], subcategories["nudgers"], subcategories["players"], subcategories["other movers"], images["mover"]],
+    "Movers": [subcategories["movers"], subcategories["pullers"], subcategories["drillers"], subcategories["crushers"], subcategories["nudgers"], subcategories["players"], subcategories["other movers"], images["mover"]],
     "Recreation": [subcategories["generators"], subcategories["super generators"], subcategories["converters"], subcategories["generatables"],
                    images["generator"]],
     "Rotators": [subcategories["rotators"], subcategories["slow rotators"], subcategories["redirectors"],
@@ -1533,10 +1538,20 @@ while running:
                 if event.key == pygame.K_f:
                     step_sim(step_button)
                 if event.key == pygame.K_c:
-                    for y, (sub, cellnames) in enumerate(subcategories.items()):
-                        for x, cell in enumerate(cellnames):
-                            place_cell(x + 2, y + 2, 0, cell,
-                                       properties=adjustables.get(cell, {}))
+                    row = 2
+                    for cat, subs in categories.items():
+                        if cat == "Tools": continue
+                        for sub in subs:
+                            if not isinstance(sub, list): continue
+                            col = 2
+                            for name in sub:
+                                if col >= grid.width - 2:
+                                    col = 2
+                                    row += 1
+                                place_cell(col, row, 0, name, properties=deepcopy(adjustables.get(name, {})))
+                                col += 1
+                            if sub:
+                                row += 1
         if event.type == pygame.MOUSEBUTTONDOWN:
             if event.button in (4, 5):
                 if menu == "Game":

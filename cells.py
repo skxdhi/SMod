@@ -62,6 +62,7 @@ chunks = {
     "steer": ["player mover"],
     "player": ["anti player", "pull player"],
     "puller": ["advancer", "leaper puller", "slow puller", "fast puller", "crash puller"],
+    "driller": ["slow driller", "fast driller", "super driller"],
     "inertia": ["rotatable inertia"],
     "logic arrows": ["la source", "la arrow", "la blocker"],
     "disabler": ["ifier"],
@@ -412,6 +413,7 @@ subticks = [
     make_subtick("inertia"),
     make_subtick("impulsor"),
     make_subtick("repulsor"),
+    make_subtick("driller",directional=True),
     make_subtick("super puller", directional=True),
     make_subtick("puller",directional=True),
     make_subtick("steer"),
@@ -602,26 +604,33 @@ class Grid:
 
     def get_neighbors(self, x, y, dist=1, flags=None):
         flags = flags or {}
+        skip_empty = flags.get("skip_empty", True)
         l = {}
         for i in range(4):
             v = to_vec(i)*dist
+            if skip_empty and self[x+v.x, y+v.y] is None: continue
             l[i] = (x+v.x, y+v.y, self[x+v.x, y+v.y])
         return l
 
     def get_diagonals(self, x, y, dist=1, flags=None):
         flags = flags or {}
+        skip_empty = flags.get("skip_empty", True)
         l = {}
         for i in range(4):
             i += 0.5
             v = to_vec(i)*dist
+            if skip_empty and self[x + v.x, y + v.y] is None: continue
             l[i] = (x+v.x, y+v.y, self[x+v.x, y+v.y])
         return l
 
-    def get_surrounding(self, x, y, dist=1):
+    def get_surrounding(self, x, y, dist=1, flags=None):
         l = {}
+        flags = flags or {}
+        skip_empty = flags.get("skip_empty", True)
         for i in range(8):
             i /= 2
             v = to_vec(i)*dist
+            if skip_empty and self[x + v.x, y + v.y] is None: continue
             l[i] = (x+v.x, y+v.y, self[x+v.x, y+v.y])
         return l
 
@@ -916,6 +925,15 @@ class Grid:
             self[x, y] = None
         run_queue("postpush")
         return True
+
+    def drill_cell(self, x, y, direction, flags=None):
+        flags = flags or {}
+        if (cell:=self[x, y]) is None: return True
+        nudge = self.nudge_cell(x, y, direction, flags)
+        if nudge: return True
+        front = self.step_forward(x, y, direction)
+        swap = self.swap_cells(x, y, front[0], front[1], to_side(cell.direction, to_dir(-direction)), to_side(front[3]["end"].direction, to_dir(direction)))
+        return swap
 
     def push_cell(self, x, y, direction, flags=None):
         orig_x, orig_y = x, y
@@ -1484,15 +1502,9 @@ class Grid:
 
     def swap_cells(self, x1, y1, x2, y2, side1, side2):
         a, b = self[x1, y1], self[x2, y2]
-
-        a_copy = a.copy() if a is not None else None
-        b_copy = b.copy() if b is not None else None
-
-        if a_copy and is_unbreakable(a_copy, "swap", side1): return False
-        if b_copy and is_unbreakable(b_copy, "swap", side2): return False
-
-        self[x1, y1] = b_copy
-        self[x2, y2] = a_copy
+        if a and is_unbreakable(a, "swap", side1): return False
+        if b and is_unbreakable(b, "swap", side2): return False
+        self[x1, y1], self[x2, y2] = b, a
         return True
 
     def DoSpooner(self, x, y, cell):
@@ -1643,6 +1655,29 @@ class Grid:
         if vec is not None:
             cell.direction = to_dir(vec)
         cell.noupdate = True
+
+    def DoDriller(self, x, y, cell):
+        if cell.name == "driller":
+            self.drill_cell(x, y, to_vec(cell.direction))
+        if cell.name == "slow driller":
+            if self.ticks % 2 == 0:
+                self.drill_cell(x, y, to_vec(cell.direction))
+        elif cell.name == "fast driller":
+            self.drill_cell(x, y, to_vec(cell.direction))
+            if self[cell.x, cell.y] is cell:
+                self.drill_cell(cell.x, cell.y, to_vec(cell.direction))
+        elif cell.name == "super driller":
+            success = True
+            loops = 0
+            sx, sy = x, y
+            while success:
+                if (cell.x, cell.y) == (sx, sy):
+                    loops += 1
+                if loops >= 5:
+                    break
+                success = self.drill_cell(cell.x, cell.y, to_vec(cell.direction), {"force": math.inf})
+                if self[cell.x, cell.y] is not cell:
+                    break
 
     def DoRepulsor(self, x, y, cell):
         if cell.name == "repulsor":
@@ -1926,19 +1961,18 @@ class Grid:
         if cell.name == "la source":
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
             for k, (i, j, c) in neighbor_func(x, y).items():
-                if c is not None:
-                    self.la_power_cell(c, to_side(c.direction, k))
+                self.la_power_cell(c, to_side(c.direction, k))
                 
         if cell.name == "la arrow":
             nx, ny, ndir, end_vars = self.step_forward(x, y, to_vec(cell.direction))
-            ncell = end_vars["end"]
-            if ncell and cell.vars.get("la_powered", False):
-                self.la_power_cell(cell, to_side(ncell.direction, to_dir(ndir)))
+            ncell = end_vars["end_raw"]
+            if ncell is not None and cell.vars.get("la_powered", False):
+                self.la_power_cell(ncell, to_side(ncell.direction, to_dir(ndir)))
         if cell.name == "la blocker":
             nx, ny, ndir, end_vars = self.step_forward(x, y, to_vec(cell.direction))
-            ncell = end_vars["end"]
-            if ncell and cell.vars.get("la_powered", False):
-                self.la_unpower_cell(cell, to_side(ncell.direction, to_dir(ndir)))
+            ncell = end_vars["end_raw"]
+            if ncell is not None and cell.vars.get("la_powered", False):
+                self.la_unpower_cell(ncell, to_side(ncell.direction, to_dir(ndir)))
 
     def do_basic_gear(self, gear_x, gear_y, rotation):
         neighbors = self.get_surrounding(gear_x, gear_y)
