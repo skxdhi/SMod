@@ -247,6 +247,12 @@ celltypes = {
     "slow driller": {"desc": "A Driller that moves every other tick."},
     "fast driller": {"desc": "A Driller that moves forward twice, (NOT THE SAME AS THE DRILLER LEAPER)."},
     "super driller": {"desc": "A Driller that moves forward until it cannot anymore."},
+    "adjustable resistance": {"desc": "A Resistance with adjustable mass."},
+    "adjustable conductance": {"desc": "A Conductance with adjustable mass."},
+    "component": {"desc": "A Resistance but lets cells through if the force being applied to it satisfies a certain equation (e.x. \"x=4\" acts like a Resistance with a mass of 4)."},
+    "damager": {"desc": "Damages neighboring cells."},
+    "protector": {"desc": "Prevents neighboring cells and itself from taking damage."},
+    "monoprotector": {"desc": "Prevents itself from taking damage."},
 }
 
 subcategories = {
@@ -262,7 +268,7 @@ subcategories = {
     "other pushables": ["helix", "lichen", "crash"],
     "coins": ["coin", "coin extractor", "super coin extractor", "coin diverger", "anti coin", "adjustable coin", "walrus coin", "chocolate coin"],
     "weights": ["weight", "anti weight", "bias", "gold", "lead", "nano weight", "anti nano weight"
-                , "resistance", "conductance", "bread", "adjustable weight", "a weight"],
+                , "resistance", "adjustable resistance", "conductance", "adjustable conductance", "component", "bread", "adjustable weight", "a weight"],
     "rotators": ["cw 90 rotator", "cw 45 rotator", "cw 135 rotator", "ccw 90 rotator", "ccw 45 rotator",
                  "ccw 135 rotator", "random 90 rotator", "random 45 rotator", "random 135 rotator",
                  "180 rotator"],
@@ -296,9 +302,11 @@ subcategories = {
     "brightness": ["light", "dark", "night"],
     "converters": ["converter"],
     "logic arrows": ["la source", "la arrow", "la blocker"],
-    "omegas": ["omega","omega trash",],
+    "omegas": ["omega", "omega trash"],
+    "damagers": ["damager"],
+    "protectors": ["protector", "monoprotector"],
 
-    "basic tools": ["eraser", "picker"]
+    "basic tools": ["eraser", "picker"],
 }
 
 categories = {
@@ -312,9 +320,9 @@ categories = {
                  images["cw 90 rotator"]],
     "Forcers": [subcategories["repulsors"], subcategories["impulsors"], subcategories["gears"],
                 subcategories["mirrors"], images["repulsor"]],
-    "Destroyers": [subcategories["trashes"], subcategories["enemies"], images["trash"]],
+    "Destroyers": [subcategories["trashes"], subcategories["enemies"], subcategories["damagers"],  images["trash"]],
     "Divergers": [subcategories["divergers"], subcategories["forkers"], subcategories["spooners"], subcategories["coin divergers"], images["curve diverger"]],
-    "Effect Givers": [subcategories["freezers"], subcategories["disablers"], subcategories["electrocutors"], images["freezer"]],
+    "Effect Givers": [subcategories["freezers"], subcategories["disablers"], subcategories["electrocutors"], subcategories["protectors"], images["freezer"]],
     "Other": [subcategories["storing"], subcategories["brightness"], subcategories["coins"],
               subcategories["logic arrows"], subcategories["crashers"], subcategories["omegas"],
               subcategories["other"], images["void"]],
@@ -374,6 +382,14 @@ adjustables = {
         make_adj_element("Integer", 3, "Numerator"),
         make_adj_element("Natural", 1, "Denominator"),
     ],
+    "adjustable resistance": [
+        make_adj_element("Integer", 3, "Numerator"),
+        make_adj_element("Natural", 1, "Denominator"),
+    ],
+    "adjustable conductance": [
+        make_adj_element("Integer", 3, "Numerator"),
+        make_adj_element("Natural", 1, "Denominator"),
+    ],
     "adjustable rotator": [
         make_adj_element("Integer", 3, "Numerator"),
         make_adj_element("Natural", 2, "Denominator"),
@@ -398,6 +414,9 @@ adjustables = {
     ],
     "walrus coin": [
         make_adj_element("Integer", 5, "Value"),
+    ],
+    "component": [
+        make_adj_element("String", "x=2", "Equation"),
     ],
 }
 
@@ -1057,9 +1076,9 @@ def draw_fraction(numerator_name, denominator_name):
         draw_text(x, y, direction, name, flags, txt, outline=utils.get_darkest_color(images[name]))
     return wrapper
 
-def draw_number(number_name, offset_y=0, offset_x=0, offset_size=1):
+def draw_value(value_name, offset_y=0, offset_x=0, offset_size=1):
     def wrapper(x, y, direction, name, flags):
-        txt = str(flags["cell"].properties[number_name])
+        txt = str(flags["cell"].properties[value_name])
         size = flags.get("size", 1)*offset_size
         draw_text(x+(offset_x*size), y+(offset_y*size), direction, name, flags, txt, outline=utils.get_darkest_color(images[name]))
     return wrapper
@@ -1079,15 +1098,18 @@ after_draw_funcs = {
     "electrocutor": draw_fraction("Numerator", "Denominator"),
     "bread": draw_fraction("Numerator", "Denominator"),
     "adjustable weight": draw_fraction("Numerator", "Denominator"),
+    "adjustable resistance": draw_fraction("Numerator", "Denominator"),
+    "adjustable conductance": draw_fraction("Numerator", "Denominator"),
     "adjustable rotator": draw_fraction("Numerator", "Denominator"),
     "random push": draw_fraction("Numerator", "Denominator"),
-    "meta": draw_number("Index", offset_x=0.25, offset_y=0.25),
-    "coin diverger": draw_number("Cost"),
-    "x generatable": draw_number("X"),
-    "metageneratable": draw_number("Meta", offset_x=0.25, offset_y=0.25),
-    "adjustable coin": draw_number("Value"),
-    "coin extractor": draw_number("Cost"),
-    "walrus coin": draw_number("Value"),
+    "meta": draw_value("Index", offset_x=0.25, offset_y=0.25),
+    "coin diverger": draw_value("Cost"),
+    "x generatable": draw_value("X"),
+    "metageneratable": draw_value("Meta", offset_x=0.25, offset_y=0.25),
+    "adjustable coin": draw_value("Value"),
+    "coin extractor": draw_value("Cost"),
+    "walrus coin": draw_value("Value"),
+    "component": draw_value("Equation"),
 }
 
 
@@ -1197,7 +1219,7 @@ def draw_grid():
     for x in range(start_x, end_x):
         for y in range(start_y, end_y):
             cell = grid[x, y]
-            if cell is None: continue
+            if not cell: continue
 
             draw_x, draw_y = lerp(cell.oldx, x, lerp_time), lerp(cell.oldy, y, lerp_time)
             if cell.anim_center is not None:
@@ -1281,7 +1303,7 @@ def save_code():
     names = list(celltypes.keys())
     data = [[x + y * grid.width, cell_to_data(cell, names)]
             for x, y, cell in grid
-            if cell is not None and cell.name in names]
+            if cell and cell.name in names]
     raw = json.dumps(data, separators=(",", ":")).encode("utf-8")
     return "S2;" + base64.b64encode(zlib.compress(raw)).decode("utf-8")
 
@@ -1316,7 +1338,7 @@ def reset_cells():
     grid.eaten = []
     perm_effects = []
     for x, y, cell in grid:
-        if cell is not None:
+        if cell:
             cell.oldx, cell.oldy = x, y
             cell.olddirection = cell._direction % 4
             cell._direction = cell._direction % 4
@@ -1345,7 +1367,7 @@ def do_camera():
     def calc_player_cam():
         player_pos = []
         for x, y, cell in grid:
-            if cell is not None:
+            if cell:
                 if cell.name in ["player", "player mover", "anti player", "pull player"]:
                     player_pos.append((lerp(cell.oldx, x, lerp_time) * cell_size + cell_size / 2,
                                        lerp(cell.oldy, y, lerp_time) * cell_size + cell_size / 2))
@@ -1367,8 +1389,8 @@ def tick():
         saved = deepcopy(grid.grid)
     grid.update_cells()
     for x in range(grid.width):
-        for y in range(grid.height):
-            if x == 0 or y == 0 or x == grid.width - 1 or y == grid.height - 1:
+        for y in (0, grid.height - 1) if 0 < x < grid.width - 1 else range(grid.height):
+            if grid[x, y].name != "ghost":
                 grid[x, y] = Cell(0, "ghost")
     save_state_button.enabled = True
     load_state_button.enabled = True
@@ -1385,7 +1407,7 @@ def draw_bright_areas():
     has_dark = False
     for x, col in enumerate(grid.grid):
         for y, cell in enumerate(col):
-            if cell is None: continue
+            if not cell: continue
             name = cell.name
             if name == "night":
                 rect = screen_rect.copy()
@@ -1468,7 +1490,7 @@ def pick_cell(x, y):
     if not (0 <= x < grid.width and 0 <= y < grid.height):
         return False
     cell = grid[x, y]
-    if cell is None or getattr(cell, "empty", False):
+    if not cell:
         return False
     if cell.name == "disablestorage" and cell.storing_raw is not None:
         cell = cell.storing_raw
@@ -1567,7 +1589,7 @@ while running:
                     camera_y = (world_m_y * cell_size // old_cell_size) - mouse_pos[1]
             else:
                 if menu == "Game" and 0 <= mx < grid.width and 0 <= my < grid.height:
-                    if grid[mx, my] is not None and cells.get_tag(grid[mx, my].name, "can_store"):
+                    if grid[mx, my] and cells.get_tag(grid[mx, my].name, "can_store"):
                         place_type = "store"
         if event.type == pygame.MOUSEBUTTONUP:
             if event.button not in (4, 5):
@@ -1593,7 +1615,7 @@ while running:
                         place_type = "picked"
             else:
                 if 0 <= mx < grid.width and 0 <= my < grid.height:
-                    if grid[mx, my] is not None and cells.get_tag(grid[mx, my].name, "can_store") and place_type == "store":
+                    if grid[mx, my] and cells.get_tag(grid[mx, my].name, "can_store") and place_type == "store":
                         grid[mx, my].storing = Cell(selected_cell["direction"], selected_cell["name"], properties=adjustables.get(selected_cell["name"], {}))
                     elif place_type == "place":
                         place_cell(mx, my, selected_cell["direction"], selected_cell["name"],
@@ -1604,7 +1626,7 @@ while running:
                                     grid[x, y] = Cell(0, "ghost")
         if mouse_buttons[2] and not GameUI.hover():
             if 0 <= mx < grid.width and 0 <= my < grid.height:
-                if grid[mx, my] is not None and cells.get_tag(grid[mx, my].name,
+                if grid[mx, my] and cells.get_tag(grid[mx, my].name,
                                                               "can_store") and place_type == "store" and \
                         grid[mx, my].storing is not None:
                     grid[mx, my].storing = None

@@ -2,6 +2,7 @@ import math
 import random
 import sys
 import weakref
+from types import MappingProxyType
 from copy import deepcopy
 
 import utils
@@ -10,29 +11,39 @@ from loader import audio, images
 import pygame
 
 player_input = []
+
+
 def play_sound(sound_name):
     audio[sound_name].play()
+
+
+present_names = set()
 
 grid_width = 50
 grid_height = 50
 
 queue = {}
 
+
 def add_channel(c):
     if c not in queue:
         queue[c] = []
 
+
 def queue_task(c, task):
     queue[c].append(task)
+
 
 def queue_last(c, task):
     queue[c].insert(0, task)
 
+
 def run_queue(c):
-    if (q:=queue.get(c)) is None: return
+    if (q := queue.get(c)) is None: return
     while q:
         task = q.pop(0)
         task()
+
 
 add_channel("postrotate")
 add_channel("postpush")
@@ -47,7 +58,7 @@ chunks = {
     "rotator": ["cw 90 rotator", "ccw 90 rotator", "180 rotator",
                 "random 90 rotator", "cw 45 rotator", "ccw 45 rotator",
                 "random 45 rotator", "cw 135 rotator", "ccw 135 rotator",
-                "random 135 rotator","skidhi 90", "random 22.5 rotator",
+                "random 135 rotator", "skidhi 90", "random 22.5 rotator",
                 "ana rotator", "kata rotator", "half ana rotator",
                 "half kata rotator", "cw 22.5 rotator", "ccw 22.5 rotator",
                 "adjustable rotator"],
@@ -66,17 +77,23 @@ chunks = {
     "inertia": ["rotatable inertia"],
     "logic arrows": ["la source", "la arrow", "la blocker"],
     "disabler": ["ifier"],
+    "protector": ["monoprotector"]
 }
+
 
 def crash():
     while True: pass
 
+
 tags = {}
+
+
 def add_tag(tag, pairs):
     if tag not in tags:
         tags[tag] = {}
     for name, value in pairs.items():
         tags[tag][name] = value
+
 
 def get_tag(name, tag, *args, default=None):
     f = tags.get(tag, {}).get(name, default)
@@ -84,35 +101,44 @@ def get_tag(name, tag, *args, default=None):
         return f(*args)
     return f
 
+
 def is_unbreakable(cell, force_type, side):
     return get_tag(cell.name, "unbreakable", force_type, side, cell, default=False)
+
 
 def gen_as(cell, side):
     return get_tag(cell.name, "gen_as", side, cell, default=cell.copy())
 
+
 def is_destroyer(cell, other_cell, side):
     destroyer = get_tag(cell.name, "isdestroyer", side, cell, default=False)
-    if destroyer and not is_unbreakable(other_cell, "destroy", (side+2)%4):
+    if destroyer and not is_unbreakable(other_cell, "destroy", (side + 2) % 4):
         return True
+
 
 def is_collectable(cell, side):
     return get_tag(cell.name, "collectable", side, cell, default=False)
 
+
 def is_nonexistent(cell, side):
     collectable = get_tag(cell.name, "collectable", side, cell, default=False)
     return collectable
+
 
 def nudge_into(cell, side):
     destroyer = get_tag(cell.name, "isdestroyer", side, cell, default=False)
     collectable = get_tag(cell.name, "collectable", side, cell, default=False)
     return destroyer or collectable
 
+
 def unbreakable_to(*force_types):
     return lambda f_t, s, c: f_t in force_types
+
 
 def unbreakable_sides(sides, func=False):
     if not func: return lambda f_t, s, c: (s in sides)
     return lambda f_t, s, c: (s in sides) or func(f_t, s, c)
+
 
 add_tag("unbreakable", {
     "wall": True,
@@ -122,7 +148,7 @@ add_tag("unbreakable", {
     "winter": unbreakable_to("freeze"),
     "repulsor": unbreakable_to("repulse"),
     "impulsor": unbreakable_to("impulse"),
-    "mirror": lambda f_t, s, c: f_t == "swap" and s%2 == 0,
+    "mirror": lambda f_t, s, c: f_t == "swap" and s % 2 == 0,
     "arrow": unbreakable_to("rotate"),
     "crusher": unbreakable_sides([0]),
     "copper": unbreakable_to("electrocute"),
@@ -142,14 +168,18 @@ add_tag("cannot_disable", {
     "ifier": True,
 })
 
+
 def basic_destroy(side, cell):
     return True
+
 
 def forker_destroy(side, cell):
     return side == 2
 
+
 def spooner_destroy(side, cell):
     return side % 2 == 1
+
 
 add_tag("isdestroyer", {
     "trash": basic_destroy,
@@ -178,6 +208,7 @@ add_tag("collectable", {
     "walrus coin": True,
 })
 
+
 def to_vec(direction):
     return {
         0: Vector(1, 0),
@@ -188,7 +219,8 @@ def to_vec(direction):
         1.5: Vector(-1, 1),
         2.5: Vector(-1, -1),
         3.5: Vector(1, -1),
-    }[direction%4]
+    }[direction % 4]
+
 
 def to_dir(vector):
     mag = vector.magnitude
@@ -196,27 +228,35 @@ def to_dir(vector):
         return 0
     return (math.atan2(vector.y, vector.x) / math.pi * 2) % 4
 
+
 def to_side(cell_dir, f_dir):
     f_dir = round(f_dir * 2) / 2
     return (f_dir % 4 - cell_dir % 4 + 2) % 4
+
 
 class Vector:
     def __init__(self, x, y):
         self.x = x
         self.y = y
+
     def __add__(self, other):
         return Vector(self.x + other.x, self.y + other.y)
+
     def __sub__(self, other):
         return Vector(self.x - other.x, self.y - other.y)
+
     def __mul__(self, other):
         return Vector(self.x * other, self.y * other)
+
     def __truediv__(self, other):
         return Vector(self.x / other, self.y / other)
+
     def __neg__(self):
         return Vector(-self.x, -self.y)
+
     @property
     def magnitude(self):
-        return math.sqrt(self.x**2 + self.y**2)
+        return math.sqrt(self.x ** 2 + self.y ** 2)
 
     def rotate(self, degrees):
         vec = self.rotated(degrees)
@@ -235,20 +275,31 @@ class Vector:
     def copy(self):
         return Vector(self.x, self.y)
 
+def copy_vars(d):
+    out = {}
+    for k, v in d.items():
+        out[k] = v if type(v) in (int, float, str, bool, type(None)) else deepcopy(v)
+    return out
+
+
 class EffectList:
     def __init__(self, d=None):
         d = d or {}
-        for var in ["frozen", "thawed", "enabled", "electrocuted", "coppered", "disabled"]:
+        for var in ["frozen", "thawed", "enabled", "electrocuted", "coppered", "disabled", "protected"]:
             v = d.get(var, False)
             setattr(self, var, list(v) if isinstance(v, (list, tuple)) else v)
 
     def copy(self):
         return EffectList(vars(self))
 
+
 class Cell:
-    def __init__(self, direction, name, oldx=None, oldy=None, olddirection=None, eatencells=None, updated=False, effects=None, noupdate=False, eaten=None, v=None, anim_center=None, properties=None, oldcell=None, x=None, y=None):
+    def __init__(self, direction, name, oldx=None, oldy=None, olddirection=None, eatencells=None, updated=False,
+                 effects=None, noupdate=False, eaten=None, v=None, anim_center=None, properties=None, oldcell=None,
+                 x=None, y=None):
         self._direction = direction
         self.name = name
+        present_names.add(name)
         self.x = x
         self.y = y
         self.oldx = oldx
@@ -268,7 +319,8 @@ class Cell:
         if isinstance(properties, dict):
             self.properties = properties
         else:
-            self.properties = dict([(i["name"], i["current_val"]) for i in properties]) if properties is not None else {}
+            self.properties = dict(
+                [(i["name"], i["current_val"]) for i in properties]) if properties is not None else {}
 
     @property
     def direction(self):
@@ -306,7 +358,7 @@ class Cell:
         self.vars["storing"] = value
 
     def copy(self):
-        return Cell(
+        return type(self)(
             direction=self._direction,
             name=self.name,
             oldx=self.oldx,
@@ -317,7 +369,7 @@ class Cell:
             effects=self.effects.copy(),
             noupdate=self.noupdate,
             eaten=list(self.eaten),
-            v=deepcopy(self.vars),
+            v=copy_vars(self.vars),
             properties=dict(self.properties)
         )
 
@@ -327,10 +379,11 @@ class Cell:
             self.direction = self._direction + modified._direction - base._direction
         if modified.name != base.name:
             self.name = modified.name
+            present_names.add(self.name)
         for target, old, new in (
-            (self.vars, base.vars, modified.vars),
-            (self.properties, base.properties, modified.properties),
-            (vars(self.effects), vars(base.effects), vars(modified.effects)),
+                (self.vars, base.vars, modified.vars),
+                (self.properties, base.properties, modified.properties),
+                (vars(self.effects), vars(base.effects), vars(modified.effects)),
         ):
             for key, value in new.items():
                 before = old.get(key)
@@ -343,15 +396,56 @@ class Cell:
 
     def set(self, other):
         self.__dict__.update(dict(other.__dict__))
+        present_names.add(self.name)
 
     @property
     def empty(self):
         return False
 
+
 class Empty(Cell):
+    _instance = None
+
+    def __new__(cls, *args, **kwargs):
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+        return cls._instance
+
+    def __init__(self, *args, **kwargs):
+        if self.__dict__.get("_ready"):
+            return
+        super().__init__(0, "empty")
+        object.__setattr__(self, "vars", MappingProxyType({}))
+        object.__setattr__(self, "properties", MappingProxyType({}))
+        object.__setattr__(self, "_ready", True)
+
+    def __setattr__(self, key, value):
+        if self.__dict__.get("_ready"):
+            return
+        object.__setattr__(self, key, value)
+
+    def copy(self):
+        return self
+
+    def set(self, other):
+        pass
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
     @property
     def empty(self):
         return True
+
+    def __bool__(self):
+        return False
+
+
+EMPTY = Empty()
+
 
 def x_generatable(side, cell):
     if cell.properties["X"] > 0:
@@ -359,6 +453,7 @@ def x_generatable(side, cell):
         copy.properties["X"] -= 1
         return copy
     return None
+
 
 def meta_generatable(side, cell):
     if cell.properties["Meta"] > 0:
@@ -369,12 +464,14 @@ def meta_generatable(side, cell):
         return copy
     return None
 
+
 def generate_as(name):
     def wrapper(side, cell):
         copy = cell.copy()
         copy.name = name
         return copy
     return wrapper
+
 
 add_tag("gen_as", {
     "ungeneratable": None,
@@ -385,65 +482,92 @@ add_tag("gen_as", {
     "ghost": False,
 })
 
-def make_subtick(chunk,condition=None,directional=False,postqueue=None,simul=False,reversed=False,groups=None):
+def on_damage(side, cell, dmg):
+    return get_tag(cell.name, "on_damage", side, cell, dmg, default=basic_damage)
+
+def basic_damage(side, cell, dmg):
+    if dmg >= 1:
+        utils.replace(cell, EMPTY)
+
+def strong_damage(weak_name):
+    def wrapper(side, cell, dmg):
+        if dmg >= 1:
+            cell.name = weak_name
+            on_damage(side, cell, dmg - 1)
+    return wrapper
+
+add_tag("on_damage", {
+    "strong enemy": strong_damage("enemy"),
+    "balanced enemy": strong_damage("weak enemy"),
+})
+
+
+def make_subtick(chunk, condition=None, directional=False, postqueue=None, simul=False, reversed=False, groups=None):
     if not condition:
-        condition = lambda x,y,cell,direction: True
-    out = {"chunk":chunk,"directional":directional,"condition":condition,"simul":simul,"reversed":reversed,"groups":groups}
+        condition = lambda x, y, cell, direction: True
+    out = {"chunk": chunk, "directional": directional, "condition": condition, "simul": simul, "reversed": reversed,
+           "groups": groups}
     if postqueue is not None:
         out["postqueue"] = postqueue
     return out
+
 
 subticks = [
     make_subtick("thawer"),
     make_subtick("freezer"),
     make_subtick("enabler"),
     make_subtick("disabler"),
+    make_subtick("protector"),
     make_subtick("electrocutor"),
     make_subtick("copper"),
     make_subtick("auto crash"),
     make_subtick("logic arrows", simul=True, groups=[["la source", "la arrow"], ["la blocker"]]),
-    make_subtick("converter",directional=True),
-    make_subtick("mirror",directional=True),
-    make_subtick("intaker",directional=True),
-    make_subtick("super generator",directional=True),
-    make_subtick("generator",directional=True),
+    make_subtick("converter", directional=True),
+    make_subtick("mirror", directional=True),
+    make_subtick("intaker", directional=True),
+    make_subtick("super generator", directional=True),
+    make_subtick("generator", directional=True),
     make_subtick("gear", postqueue="postrotate"),
     make_subtick("rotator", postqueue="postrotate"),
     make_subtick("redirector"),
     make_subtick("inertia"),
     make_subtick("impulsor"),
     make_subtick("repulsor"),
-    make_subtick("driller",directional=True),
+    make_subtick("damager"),
+    make_subtick("driller", directional=True),
     make_subtick("super puller", directional=True),
-    make_subtick("puller",directional=True),
+    make_subtick("puller", directional=True),
     make_subtick("steer"),
     make_subtick("super mover", directional=True, reversed=True),
-    make_subtick("mover",directional=True,reversed=True),
-    make_subtick("nudger",directional=True),
-    make_subtick("super coin extractor",directional=True),
-    make_subtick("coin extractor",directional=True),
-    make_subtick("player",directional=True),
-    make_subtick("spooner",directional=True),
+    make_subtick("mover", directional=True, reversed=True),
+    make_subtick("nudger", directional=True),
+    make_subtick("super coin extractor", directional=True),
+    make_subtick("coin extractor", directional=True),
+    make_subtick("player", directional=True),
+    make_subtick("spooner", directional=True),
 ]
+
 
 class Grid:
     def __init__(self, width, height, wrap=False):
         self.width = width
         self.height = height
-        self.grid = [[None] * height for _ in range(width)]
+        self.grid = [[EMPTY] * height for _ in range(width)]
         self.eaten = []
         self.ticks = 0
         self.wrap = wrap
         self.positions = weakref.WeakKeyDictionary()
+
     def __getitem__(self, key):
         x, y = key
-        if x is None or y is None: return None
+        if x is None or y is None: return EMPTY
         if self.wrap:
             x %= self.width
             y %= self.height
         if 0 <= x < self.width and 0 <= y < self.height:
             return self.grid[x][y]
-        return None
+        return EMPTY
+
     def __setitem__(self, key, value):
         x, y = key
         if x is None or y is None: return None
@@ -451,8 +575,10 @@ class Grid:
             x %= self.width
             y %= self.height
         if not (0 <= x < self.width and 0 <= y < self.height): return
+        if value is None:
+            value = EMPTY
         self.grid[x][y] = value
-        if value is not None:
+        if value:
             self.positions[value] = (x, y)
             value.x = x
             value.y = y
@@ -464,15 +590,18 @@ class Grid:
 
     def update_cells(self):
         active_cells = []
+        present_names.clear()
         for x in range(self.width):
             for y in range(self.height):
                 cell = self.grid[x][y]
-                if cell is not None:
+                if cell:
                     active_cells.append((x, y))
+                    present_names.add(cell.name)
 
         for subtick in subticks:
             if subtick["directional"]:
-                self.directional_subtick(subtick["chunk"], subtick["condition"], active_cells, reversed=subtick["reversed"])
+                self.directional_subtick(subtick["chunk"], subtick["condition"], active_cells,
+                                         reversed=subtick["reversed"])
             elif subtick["simul"]:
                 for names in subtick["groups"] or [None]:
                     self.simul_subtick(subtick["chunk"], subtick["condition"], active_cells, names)
@@ -482,7 +611,7 @@ class Grid:
                 run_queue(subtick["postqueue"])
 
         for x, y, cell in self:
-            if cell is None: continue
+            if not cell: continue
             if cell.name == "disablestorage":
                 c = cell.storing_raw
                 if c is None: continue
@@ -490,6 +619,7 @@ class Grid:
                 self[x, y] = c
 
     def directional_subtick(self, chunkid, condition, active_cells, reversed=False):
+        if {chunkid}.union(chunks.get(chunkid, [])).isdisjoint(present_names): return
         l = [0, 0.5, 2, 2.5, 1, 1.5, 3, 3.5]
         for i in l:
             self.subtick(chunkid, condition, active_cells, i, reversed=reversed)
@@ -497,13 +627,14 @@ class Grid:
     def simul_subtick(self, chunkid, condition, active_cells, names=None):
         name = "Do" + chunkid.title().replace(" ", "")
         valid_names = set(names) if names else {chunkid}.union(chunks.get(chunkid, []))
+        if valid_names.isdisjoint(present_names): return
 
         runners = []
         for x in range(self.width):
             col = self.grid[x]
             for y in range(self.height):
                 cell = col[y]
-                if cell is None or cell.name not in valid_names or cell.updated or cell.effects.frozen:
+                if cell.name not in valid_names or cell.updated or cell.effects.frozen:
                     continue
                 if not condition(x, y, cell, None): continue
                 runners.append((x, y, cell))
@@ -518,7 +649,7 @@ class Grid:
                 run_queue(ch)
             for pos, new in view.layer.items():
                 old = self.grid[pos[0]][pos[1]]
-                if (new is None) != (old is None) or (new is not None and _sig(new) != _sig(old)):
+                if bool(new) != bool(old) or (new and _sig(new) != _sig(old)):
                     changes[pos] = new
             self.eaten.extend(view.eaten)
             done.append((cell, me))
@@ -532,6 +663,7 @@ class Grid:
     def subtick(self, chunkid, condition, active_cells, direction=None, reversed=None):
         func = getattr(self, "Do" + chunkid.title().replace(" ", ""))
         valid_names = {chunkid}.union(chunks.get(chunkid, []))
+        if valid_names.isdisjoint(present_names): return
 
         if direction is None:
             xs = range(self.width)
@@ -542,7 +674,7 @@ class Grid:
                 col = self.grid[x]
                 for y in ys:
                     cell = col[y]
-                    if cell is None or cell.name not in valid_names or cell.updated or cell.effects.frozen:
+                    if cell.name not in valid_names or cell.updated or cell.effects.frozen:
                         continue
                     if not condition(x, y, cell, None): continue
                     self.run_cell(func, x, y, cell)
@@ -564,15 +696,17 @@ class Grid:
         for x in xs:
             for y in ys:
                 cell = self.grid[x][y]
-                if cell is None or cell.name not in valid_names or cell.direction != direction or cell.updated or cell.effects.frozen:
+                if cell.name not in valid_names or cell.direction != direction or cell.updated or cell.effects.frozen:
                     continue
                 if not condition(x, y, cell, direction): continue
                 self.run_cell(func, x, y, cell)
 
     def get_tick_count(self, cell):
-        if not (e:=cell.effects.electrocuted): e = 1
-        else: e = e[1]
-        return math.floor((self.ticks+1)*e - math.floor(self.ticks*e))
+        if not (e := cell.effects.electrocuted):
+            e = 1
+        else:
+            e = e[1]
+        return math.floor((self.ticks + 1) * e - math.floor(self.ticks * e))
 
     def run_cell(self, func, x, y, cell):
         for i in range(self.get_tick_count(cell)):
@@ -607,9 +741,9 @@ class Grid:
         skip_empty = flags.get("skip_empty", True)
         l = {}
         for i in range(4):
-            v = to_vec(i)*dist
-            if skip_empty and self[x+v.x, y+v.y] is None: continue
-            l[i] = (x+v.x, y+v.y, self[x+v.x, y+v.y])
+            v = to_vec(i) * dist
+            if skip_empty and not self[x + v.x, y + v.y]: continue
+            l[i] = (x + v.x, y + v.y, self[x + v.x, y + v.y])
         return l
 
     def get_diagonals(self, x, y, dist=1, flags=None):
@@ -618,9 +752,9 @@ class Grid:
         l = {}
         for i in range(4):
             i += 0.5
-            v = to_vec(i)*dist
-            if skip_empty and self[x + v.x, y + v.y] is None: continue
-            l[i] = (x+v.x, y+v.y, self[x+v.x, y+v.y])
+            v = to_vec(i) * dist
+            if skip_empty and not self[x + v.x, y + v.y]: continue
+            l[i] = (x + v.x, y + v.y, self[x + v.x, y + v.y])
         return l
 
     def get_surrounding(self, x, y, dist=1, flags=None):
@@ -629,52 +763,74 @@ class Grid:
         skip_empty = flags.get("skip_empty", True)
         for i in range(8):
             i /= 2
-            v = to_vec(i)*dist
-            if skip_empty and self[x + v.x, y + v.y] is None: continue
-            l[i] = (x+v.x, y+v.y, self[x+v.x, y+v.y])
+            v = to_vec(i) * dist
+            if skip_empty and not self[x + v.x, y + v.y]: continue
+            l[i] = (x + v.x, y + v.y, self[x + v.x, y + v.y])
         return l
 
+    def can_damage(self, cell, side=None):
+        unbreakable = (side is not None and is_unbreakable(cell, "damage", side))
+        protected = cell.effects.protected
+        return cell and (not unbreakable) and (not protected)
+
+    def damage_cell(self, cell, dmg=1, side=None):
+        if not cell: return True
+        if not self.can_damage(cell, side): return False
+        can_anim = False
+        cell_copy = cell.copy()
+        if self[cell.x, cell.y] is cell:
+            can_anim = True
+        on_damage(side, cell, dmg)
+        if can_anim and (cell is EMPTY):
+            self.eat_cell(cell_copy.x, cell_copy.y, cell_copy.x, cell_copy.y, cell=cell_copy)
+        return True
+
+    def protect_cell(self, cell, side=None):
+        if cell:
+            if side is not None and is_unbreakable(cell, "protect", side): return
+            cell.effects.protected = True
+
     def la_power_cell(self, cell, side=None):
-        if cell is not None:
+        if cell:
             if side is not None and is_unbreakable(cell, "la power", side): return
             if cell.name[0:3] != "la ": return
             cell.vars["la_powered"] = True
             cell.vars["was_powered"] = True
 
     def la_unpower_cell(self, cell, side=None):
-        if cell is not None:
+        if cell:
             if side is not None and is_unbreakable(cell, "la power", side): return
             if cell.name[0:3] != "la ": return
             cell.vars["la_powered"] = False
             cell.vars["was_powered"] = False
 
     def electrocute_cell(self, cell, amount, side=None):
-        if cell is not None:
+        if cell:
             if side is not None and is_unbreakable(cell, "electrocute", side): return
             if cell.effects.coppered: return
             cell.effects.electrocuted = [True, amount]
 
     def copper_cell(self, cell, side=None):
-        if cell is not None:
+        if cell:
             if side is not None and is_unbreakable(cell, "copper", side): return
             cell.effects.coppered = True
             cell.effects.electrocuted = False
 
     def freeze_cell(self, cell, side=None):
-        if cell is not None:
+        if cell:
             if side is not None and is_unbreakable(cell, "freeze", side): return
             if cell.effects.thawed: return
             cell.effects.frozen = True
 
     def thaw_cell(self, cell, side=None):
-        if cell is not None:
+        if cell:
             if side is not None and is_unbreakable(cell, "thaw", side): return
             cell.effects.thawed = True
             cell.effects.frozen = False
 
     def rotate_cell(self, cell, amt, side=None):
         if amt == 0: return
-        if cell is not None:
+        if cell:
             if side is not None and is_unbreakable(cell, "rotate", side): return
             if cell.name == "gyro":
                 applied = self.take_srot(cell, amt)
@@ -690,7 +846,7 @@ class Grid:
             self.rotate_cell_raw(cell, amt, side)
 
     def w_rotate_cell(self, cell, amt, side=None):
-        if cell is None: return
+        if not cell: return
         if side is not None and is_unbreakable(cell, "rotate", side): return
 
         total = cell.vars.get("wrot", 0) + amt
@@ -707,7 +863,7 @@ class Grid:
         return applied
 
     def rotate_cell_raw(self, cell, amt, side):
-        if cell is None: return
+        if not cell: return
         if side is not None and is_unbreakable(cell, "rotate", side): return
 
         applied = self.take_srot(cell, amt)
@@ -715,12 +871,12 @@ class Grid:
             cell.direction += applied
 
     def redirect_cell(self, cell, direction, side):
-        if cell is not None:
+        if cell:
             if is_unbreakable(cell, "redirect", side): return
             cell.direction = direction
 
     def disable_cell(self, cell):
-        if cell is None: return
+        if not cell: return
         if cell.name == "disablestorage": return
         if cell.effects.enabled: return
         if get_tag(cell.name, "cannot_disable"): return
@@ -740,7 +896,7 @@ class Grid:
         cell.set(new_cell)
 
     def ify_cell(self, cell, ify):
-        if cell is None: return
+        if not cell: return
         if cell.vars.get("ify", None) is not None: return
         if cell.effects.enabled: return
         if get_tag(cell.name, "cannot_disable"): return
@@ -757,7 +913,7 @@ class Grid:
         cell.set(ify)
 
     def enable_cell(self, cell):
-        if cell is None: return
+        if not cell: return
         if cell.name == "disablestorage":
             cell.set(cell.storing_raw)
         if cell.vars.get("ify", None) is not None:
@@ -766,15 +922,21 @@ class Grid:
             cell.set(cell.vars["ify"])
         cell.effects.enabled = True
 
-    def eat_cell(self, x, y, tx, ty):
-        if self[x, y] is None: return
+    def delete_cell(self, cell, tx=None, ty=None):
+        if tx is not None and ty is not None and self[cell.x, cell.y] is cell:
+            self.eat_cell(cell.x, cell.y, tx, ty)
+        utils.replace(cell, EMPTY)
+
+    def eat_cell(self, x, y, tx, ty, cell=None):
+        cell = cell if cell is not None else self[x, y]
+        if not cell: return
         if (x, y) == (tx, ty):
-            self.eaten.append((self[x, y].copy(), (tx, ty)))
+            self.eaten.append((cell.copy(), (tx, ty)))
             return
-        if self[tx, ty] is not None:
-            self[tx, ty].eaten.append(self[x, y].copy())
+        if self[tx, ty]:
+            self[tx, ty].eaten.append(cell.copy())
             return
-        self.eaten.append((self[x, y].copy(), (tx, ty)))
+        self.eaten.append((cell.copy(), (tx, ty)))
 
     def direct_step_forward(self, x, y, direction=None, vars=None):
         vars = vars if vars is not None else {}
@@ -790,8 +952,6 @@ class Grid:
         vars = vars if vars is not None else {}
         vars["base"] = vars["lastcell"].copy() if vars.get("lastcell") is not None else None
         vars["lastcell"] = vars["lastcell"].copy() if vars.get("lastcell") is not None else None
-        vars["end"] = None
-        vars["end_raw"] = None
         vars["blocked"] = False
         end_x, end_y = x, y
         start_x, start_y = x, y
@@ -807,63 +967,79 @@ class Grid:
                 loops += 1
             if loops > 5:
                 break
-            if cell is None:
+            if not cell:
                 break
             else:
                 side = to_side(cell.direction, cdir)
                 if cell.name == "curve diverger":
-                    if side == 0: direction.rotate(-1)
-                    elif side == 1: direction.rotate(1)
-                    else: break
+                    if side == 0:
+                        direction.rotate(-1)
+                    elif side == 1:
+                        direction.rotate(1)
+                    else:
+                        break
                 elif cell.name == "acute curve diverger":
-                    if side == 0: direction.rotate(-1.5)
-                    elif side == 0.5: direction.rotate(1.5)
-                    else: break
+                    if side == 0:
+                        direction.rotate(-1.5)
+                    elif side == 0.5:
+                        direction.rotate(1.5)
+                    else:
+                        break
                 elif cell.name == "obtuse curve diverger":
-                    if side == 0: direction.rotate(-0.5)
-                    elif side == 1.5: direction.rotate(0.5)
-                    else: break
+                    if side == 0:
+                        direction.rotate(-0.5)
+                    elif side == 1.5:
+                        direction.rotate(0.5)
+                    else:
+                        break
                 elif cell.name == "straight diverger":
-                    if side % 2 == 0: pass
-                    else: break
+                    if side % 2 == 0:
+                        pass
+                    else:
+                        break
                 elif cell.name == "bicurve diverger":
-                    if side % 2 == 0: direction.rotate(-1)
-                    elif side % 2 == 1: direction.rotate(1)
-                    else: break
+                    if side % 2 == 0:
+                        direction.rotate(-1)
+                    elif side % 2 == 1:
+                        direction.rotate(1)
+                    else:
+                        break
                 elif cell.name == "bistraight diverger":
-                    if side % 1 == 0: pass
-                    else: break
+                    if side % 1 == 0:
+                        pass
+                    else:
+                        break
                 elif cell.name == "diode diverger":
-                    if side == 2: pass
-                    else: break
+                    if side == 2:
+                        pass
+                    else:
+                        break
                 elif cell.name == "coin diverger":
                     if vars["lastcell"]:
-                        if vars["lastcell"].vars["coins"] >= cell.properties["Cost"]: vars["lastcell"].vars["coins"] -= cell.properties["Cost"]
-                        else: vars["blocked"] = True
+                        if vars["lastcell"].vars["coins"] >= cell.properties["Cost"]:
+                            vars["lastcell"].vars["coins"] -= cell.properties["Cost"]
+                        else:
+                            vars["blocked"] = True
                 else:
                     break
-        if cell is not None:
-            to_copy = cell.copy()
-            to_copy.direction += to_dir(direction) - cell.direction
-            vars["end"] = to_copy
-            vars["end_raw"] = cell
+        to_copy = cell.copy()
+        to_copy.direction += to_dir(direction) - cell.direction
+        vars["end"] = to_copy
+        vars["end_raw"] = cell
         return end_x, end_y, direction, vars
 
     def step_backward(self, x, y, direction, vars=None):
         result = self.step_forward(x, y, -direction, vars=vars)
         result = [i for i in result]
         result[2] = -result[2]
-        result[3]["end"] = None
+        cell = self[*result[0:2]]
+        to_copy = cell.copy()
 
-        if self[*result[0:2]] is not None:
-            cell = self[*result[0:2]]
-            to_copy = cell.copy()
+        old_dir = to_dir(-result[2])
+        new_dir = to_dir(direction)
 
-            old_dir = to_dir(-result[2])
-            new_dir = to_dir(direction)
-
-            to_copy.direction = (to_copy.direction - new_dir + old_dir + 2)
-            result[3]["end"] = to_copy
+        to_copy.direction = (to_copy.direction - new_dir + old_dir + 2)
+        result[3]["end"] = to_copy
 
         return result
 
@@ -882,6 +1058,7 @@ class Grid:
             return ok
 
         return wrapper
+
     advance_cell = custom_force(push=True, pull=True)
 
     def crush_cell(self, x, y, direction, flags=None):
@@ -889,7 +1066,7 @@ class Grid:
         ok = self.push_cell(x, y, direction, flags)
         if not ok:
             nx, ny, ndir, _ = self.step_forward(x, y, direction)
-            if (c:=self[nx, ny]) and not is_unbreakable(c, "crush", to_side(c.direction, to_dir(ndir))):
+            if (c := self[nx, ny]) and not is_unbreakable(c, "crush", to_side(c.direction, to_dir(ndir))):
                 self.eat_cell(nx, ny, x, y)
                 self[nx, ny] = None
         return ok
@@ -897,10 +1074,10 @@ class Grid:
     def nudge_cell(self, x, y, direction, flags=None):
         flags = flags if flags is not None else {}
         flags["nudge"] = True
-        if self[x, y] is not None:
+        if self[x, y]:
             nx, ny, ndir, _ = self.step_forward(x, y, Vector(direction.x, direction.y), vars={"lastcell": self[x, y]})
             front = self[nx, ny]
-            if front is not None and not nudge_into(front, to_side(front.direction, to_dir(ndir))):
+            if front and not nudge_into(front, to_side(front.direction, to_dir(ndir))):
                 return False
         return self.push_cell(x, y, Vector(direction.x, direction.y), flags)
 
@@ -911,16 +1088,16 @@ class Grid:
         flags["force"] = flags.get("force", 1)
         flags["lastpos"] = (x, y)
         cell = self[x, y]
-        if cell is None: return False
+        if not cell: return False
         front = self[tx, ty]
         if direction is None:
             direction = Vector(tx - x, ty - y)
-        if front is not None:
+        if front:
             side = to_side(front.direction, to_dir(direction))
             if not nudge_into(front, side):
                 return False
         _, _, _, _, success = self.handle_push(tx, ty, direction, flags)
-        if self[*flags["lastpos"]] is not None and success:
+        if self[*flags["lastpos"]] and success:
             self[tx, ty] = self[x, y]
             self[x, y] = None
         run_queue("postpush")
@@ -928,11 +1105,12 @@ class Grid:
 
     def drill_cell(self, x, y, direction, flags=None):
         flags = flags or {}
-        if (cell:=self[x, y]) is None: return True
+        if not (cell := self[x, y]): return True
         nudge = self.nudge_cell(x, y, direction, flags)
         if nudge: return True
         front = self.step_forward(x, y, direction)
-        swap = self.swap_cells(x, y, front[0], front[1], to_side(cell.direction, to_dir(-direction)), to_side(front[3]["end"].direction, to_dir(direction)))
+        swap = self.swap_cells(x, y, front[0], front[1], to_side(cell.direction, to_dir(-direction)),
+                               to_side(front[3]["end"].direction, to_dir(direction)))
         return swap
 
     def push_cell(self, x, y, direction, flags=None):
@@ -966,7 +1144,7 @@ class Grid:
             if sim_loops >= 5:
                 break
             cell = self[sim_cx, sim_cy]
-            if cell is not None:
+            if cell:
                 path_coords.add((sim_cx, sim_cy))
                 nx, ny, sim_dir, _ = self.step_forward(sim_cx, sim_cy, sim_dir)
                 sim_cx, sim_cy = nx, ny
@@ -977,7 +1155,7 @@ class Grid:
         if flags.get("test", False):
             for px, py in path_coords:
                 c = self[px, py]
-                if c is not None:
+                if c:
                     grid_snapshot[(px, py)] = c.copy()
 
         while True:
@@ -986,7 +1164,7 @@ class Grid:
             if flags["loops"] >= 5:
                 break
             cell = self[cx, cy]
-            if cell is not None:
+            if cell:
                 flags["lastpos"] = (lastx, lasty)
                 oldx, oldy = cx, cy
                 cx, cy, direction, flags, success = self.handle_push(cx, cy, direction, flags)
@@ -1016,11 +1194,11 @@ class Grid:
             for c, base, modified in pending_changes:
                 c.apply_changes(base, modified)
             for px, py, pcx, pcy in reversed(to_push):
-                if self[px, py] is None: continue
+                if not self[px, py]: continue
                 self[pcx, pcy] = self[px, py]
                 self[px, py] = None
 
-            if self[orig_x, orig_y] is None:
+            if not self[orig_x, orig_y]:
                 self[orig_x, orig_y] = flags["replacecell"]
             run_queue("postpush")
         else:
@@ -1030,7 +1208,7 @@ class Grid:
 
     def handle_push(self, x, y, direction, flags):
         cell = self[x, y]
-        if cell is None:
+        if not cell:
             return x, y, direction, flags, True
 
         old_direction = direction.copy()
@@ -1062,7 +1240,7 @@ class Grid:
             if side == 2:
                 flags["force"] = 0
         elif cell.name == "random push":
-            if random.random() > cell.properties["Numerator"]/cell.properties["Denominator"]:
+            if random.random() > cell.properties["Numerator"] / cell.properties["Denominator"]:
                 flags["force"] = 0
         elif cell.name == "one directional":
             if side != 0:
@@ -1081,9 +1259,9 @@ class Grid:
         elif cell.name == "weight":
             flags["force"] -= 1
         elif cell.name == "a weight":
-            flags["force"] -= "A" # wait, you thought i was kidding? (or should i say, WEIGHT)
+            flags["force"] -= "A"  # wait, you thought i was kidding? (or should i say, WEIGHT)
         elif cell.name == "adjustable weight":
-            flags["force"] -= cell.properties["Numerator"]/cell.properties["Denominator"]
+            flags["force"] -= cell.properties["Numerator"] / cell.properties["Denominator"]
         elif cell.name == "anti weight":
             flags["force"] += 1
         elif cell.name == "nano weight":
@@ -1104,14 +1282,23 @@ class Grid:
         elif cell.name == "resistance":
             if flags["force"] != 1:
                 flags["force"] = 0
+        elif cell.name == "adjustable resistance":
+            if flags["force"] != cell.properties["Numerator"] / cell.properties["Denominator"]:
+                flags["force"] = 0
         elif cell.name == "conductance":
             if flags["force"] == 1:
+                flags["force"] = 0
+        elif cell.name == "adjustable conductance":
+            if flags["force"] == cell.properties["Numerator"] / cell.properties["Denominator"]:
+                flags["force"] = 0
+        elif cell.name == "component":
+            if not utils.check_relation(cell.properties["Equation"], flags["force"]):
                 flags["force"] = 0
         elif cell.name in ["inertia", "rotatable inertia"]:
             cell.vars["momentum"] = {"direction": direction, "force": flags["force"]}
 
         if self.get_coin_price(cell) is not None:
-            if lastpos is not None and self[*lastpos] is not None:
+            if lastpos is not None and self[*lastpos]:
                 amount = self.get_coin_price(cell, self[*lastpos])
                 self[*lastpos].vars["coins"] += amount
                 self[x, y] = None
@@ -1217,31 +1404,22 @@ class Grid:
             elif down_ok:
                 self[x, y] = downcopy
                 self.push_cell(x, y, to_vec(down_dir), {"replacecell": None, "ignore_first": True})
-
         if cell.name in ["enemy", "weak enemy", "strong enemy", "balanced enemy", "bulk enemy", "bread"]:
             can_collide = True
             if cell.name == "bread":
-                if cell.properties["Numerator"]/cell.properties["Denominator"] > flags["force"]:
+                if cell.properties["Numerator"] / cell.properties["Denominator"] > flags["force"]:
                     flags["force"] = 0
                     can_collide = False
+            other = self[*lastpos] if lastpos is not None else flags["replacecell"]
+            if not self.can_damage(other) or not self.can_damage(self[x, y]):
+                can_collide = False
             if can_collide:
-                if cell.name == "strong enemy":
-                    copy = self[x, y].copy()
-                    copy.name = "enemy"
-                    self[x, y] = copy
-                elif cell.name == "balanced enemy":
-                    copy = self[x, y].copy()
-                    copy.name = "weak enemy"
-                    self[x, y] = copy
-                else:
-                    self.eat_cell(x, y, x, y)
-                    self[x, y] = None
                 if cell.name != "weak enemy":
                     if lastpos is not None:
-                        self.eat_cell(*lastpos, x, y)
-                        self[*lastpos] = None
+                        self.damage_cell(self[*lastpos], side=(side+2)%4)
                     else:
                         flags["replacecell"] = None
+                self.damage_cell(self[x, y], side=side)
                 if cell.name == "bulk enemy":
                     success = False
                 else:
@@ -1251,12 +1429,11 @@ class Grid:
             v = deepcopy(flags)
             v["test"] = True
             v["ignore_first"] = True
-            if not self.push_cell(x, y, direction, v):
-                self.eat_cell(x, y, x, y)
-                self[x, y] = None
+            other = self[*lastpos] if lastpos is not None else flags["replacecell"]
+            if not self.push_cell(x, y, direction, v) and self.can_damage(other) and self.can_damage(self[x, y]):
+                self.damage_cell(self[x, y])
                 if lastpos is not None:
-                    self.eat_cell(*lastpos, x, y)
-                    self[*lastpos] = None
+                    self.damage_cell(self[*lastpos])
                 else:
                     flags["replacecell"] = None
                 flags["break"] = True
@@ -1265,7 +1442,7 @@ class Grid:
         elif cell.name == "forker":
             if side == 2:
                 last_cell = self[*lastpos] if lastpos is not None else flags["replacecell"]
-                if last_cell is not None:
+                if last_cell is not None and last_cell:
                     up = last_cell.copy()
                     up.direction -= 1
                     down = last_cell.copy()
@@ -1287,7 +1464,7 @@ class Grid:
         elif cell.name == "spooner":
             if side in [1, 3]:
                 last_cell = (self[*lastpos] if lastpos is not None else flags["replacecell"]).copy()
-                if last_cell is not None:
+                if last_cell:
                     last_cell.direction += -1 if side == 3 else (1 if side == 1 else 0)
                 if cell.vars.get("output", None) is None: cell.vars["output"] = last_cell
 
@@ -1302,9 +1479,9 @@ class Grid:
         if cell.name == "omega":
             raise_random_error()
 
-        if front_cell is not None:
+        if front_cell:
             if front_cell.name in ["mover", "leaper", "hydra", "skidhi 90", "player mover", "advancer", "crusher",
-                                   "purple mover", "fast mover"] and not front_cell.effects.frozen:
+                                   "purple mover", "fast mover", "crash mover"] and not front_cell.effects.frozen:
                 if front_cell.direction == ddir:
                     flags["force"] += 1
                     front_cell.updated = True
@@ -1326,7 +1503,7 @@ class Grid:
         if flags["force"] <= 0:
             success = False
 
-        if success and not flags.get("break", False) and self[x, y] is not None:
+        if success and not flags.get("break", False) and self[x, y]:
             old_dir = to_dir(old_direction)
             new_dir = to_dir(direction)
             self[x, y].direction = (self[x, y].direction + new_dir - old_dir)
@@ -1355,7 +1532,7 @@ class Grid:
                 break
 
             cell = self[cx, cy]
-            if cell is not None:
+            if cell:
                 flags["lastpos"] = (lastx, lasty)
                 oldx, oldy = cx, cy
                 cx, cy, direction, flags, success = self.handle_pull(cx, cy, direction, flags)
@@ -1390,7 +1567,7 @@ class Grid:
 
     def handle_pull(self, x, y, direction, flags):
         cell = self[x, y]
-        if cell is None:
+        if not cell:
             return x, y, direction, flags, False
 
         pull_dir = direction.copy()
@@ -1414,7 +1591,7 @@ class Grid:
         changes = flags.setdefault("changes", [])
         if front_vars["lastcell"] is not None:
             changes.append((cell, front_vars["base"], front_vars["lastcell"]))
-        if back_cell is not None:
+        if back_cell:
             back_vars = {"lastcell": back_cell}
             ex, ey, _, _ = self.step_forward(bx, by, bdir.copy(), vars=back_vars)
             if (ex, ey) != (x, y):
@@ -1449,7 +1626,7 @@ class Grid:
         elif cell.name == "weight":
             flags["force"] -= 1
         elif cell.name == "a weight":
-            flags["force"] -= "A" # wait, you thought i was kidding? (or should i say, WEIGHT)
+            flags["force"] -= "A"  # wait, you thought i was kidding? (or should i say, WEIGHT)
         elif cell.name == "adjustable weight":
             flags["force"] -= cell.properties["Numerator"] / cell.properties["Denominator"]
         elif cell.name == "anti weight":
@@ -1472,15 +1649,24 @@ class Grid:
         elif cell.name == "resistance":
             if flags["force"] != 1:
                 flags["force"] = 0
+        elif cell.name == "adjustable resistance":
+            if flags["force"] != cell.properties["Numerator"] / cell.properties["Denominator"]:
+                flags["force"] = 0
         elif cell.name == "conductance":
             if flags["force"] == 1:
+                flags["force"] = 0
+        elif cell.name == "adjustable conductance":
+            if flags["force"] == cell.properties["Numerator"] / cell.properties["Denominator"]:
+                flags["force"] = 0
+        elif cell.name == "component":
+            if not utils.check_relation(cell.properties["Equation"], flags["force"]):
                 flags["force"] = 0
 
         if cell.name == "crash":
             crash()
 
-        if back_cell is not None:
-            if back_cell.name in ["puller", "advancer", "fast puller", "leaper puller"] and not cell.effects.frozen:
+        if back_cell:
+            if back_cell.name in ["puller", "advancer", "fast puller", "leaper puller", "crash puller"] and not cell.effects.frozen:
                 if back_cell.direction == ddir:
                     flags["force"] += 1
                 if back_cell.direction == (ddir + 2) % 4:
@@ -1491,11 +1677,17 @@ class Grid:
                     back_cell.updated = True
                 elif back_cell.direction == (ddir + 2) % 4:
                     flags["force"] -= 1
+            if back_cell.name == "super puller" and not back_cell.effects.frozen:
+                if back_cell.direction == ddir:
+                    flags["force"] += math.inf
+                    back_cell.updated = True
+                elif back_cell.direction == (ddir + 2) % 4:
+                    flags["force"] -= math.inf
 
         if flags["force"] <= 0:
             success = False
 
-        if success and not flags.get("break", False) and self[x, y] is not None:
+        if success and not flags.get("break", False) and self[x, y]:
             self[x, y].direction = self[x, y].direction + to_dir(fdir) - to_dir(pull_dir)
 
         return bx, by, bdir, flags, success
@@ -1508,7 +1700,7 @@ class Grid:
         return True
 
     def DoSpooner(self, x, y, cell):
-        if (output:=cell.vars.get("output", None)) is not None:
+        if (output := cell.vars.get("output", None)) is not None:
             nx, ny, ndir, _ = self.step_forward(x, y, to_vec(cell.direction))
             output.direction += to_dir(ndir) - cell.direction
             self.push_cell(nx, ny, ndir, {"replacecell": output})
@@ -1525,7 +1717,7 @@ class Grid:
             self.swap_cells(fx, fy, bx, by, side1, side2)
 
     def DoInertia(self, x, y, cell):
-        if (momentum:=cell.vars.get("momentum", None)) is not None:
+        if (momentum := cell.vars.get("momentum", None)) is not None:
             ok = self.push_cell(x, y, momentum["direction"], {"force": momentum["force"]})
             if not ok:
                 cell.vars["momentum"] = None
@@ -1624,8 +1816,7 @@ class Grid:
         elif cell.name == "purple mover":
             ok = self.push_cell(x, y, to_vec(cell.direction))
             if not ok:
-                self.eat_cell(x, y, x, y)
-                self[x, y] = None
+                self.damage_cell(self[x, y])
         elif cell.name == "crash mover":
             ok = self.push_cell(x, y, to_vec(cell.direction))
             if not ok: crash()
@@ -1679,11 +1870,18 @@ class Grid:
                 if self[cell.x, cell.y] is not cell:
                     break
 
+    def DoDamager(self, x, y, cell):
+        if cell.name == "damager":
+            neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
+            for k, (i, j, c) in neighbor_func(x, y).items():
+                if not c: continue
+                self.damage_cell(c, side=to_side(c.direction, k))
+
     def DoRepulsor(self, x, y, cell):
         if cell.name == "repulsor":
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
             for k, (i, j, c) in neighbor_func(x, y).items():
-                if c is None: continue
+                if not c: continue
                 if is_unbreakable(c, "repulse", to_side(c.direction, k)): continue
                 self.push_cell(i, j, to_vec(k))
 
@@ -1691,7 +1889,7 @@ class Grid:
         if cell.name == "impulsor":
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
             for k, (i, j, c) in neighbor_func(x, y, dist=2).items():
-                if c is None: continue
+                if not c: continue
                 if is_unbreakable(c, "impulse", to_side(c.direction, k)): continue
                 self.pull_cell(i, j, -to_vec(k))
 
@@ -1706,7 +1904,7 @@ class Grid:
         elif cell.name == "advancer":
             self.advance_cell(x, y, to_vec(cell.direction))
         elif cell.name == "leaper puller":
-            self.pull_cell(x, y, to_vec(cell.direction)*2)
+            self.pull_cell(x, y, to_vec(cell.direction) * 2)
         elif cell.name == "slow puller":
             if self.ticks % 2 == 0:
                 self.pull_cell(x, y, to_vec(cell.direction))
@@ -1732,7 +1930,7 @@ class Grid:
 
     def DoRotator(self, x, y, cell):
         if cell.name == "adjustable rotator":
-            current_rot = cell.properties["Numerator"]/cell.properties["Denominator"]
+            current_rot = cell.properties["Numerator"] / cell.properties["Denominator"]
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_neighbors
             for k, (i, j, c) in neighbor_func(x, y).items():
                 if not c: continue
@@ -1750,7 +1948,8 @@ class Grid:
                 self.w_rotate_cell(c, current_w_rot, to_side(c.direction, force_dir))
             return
         rotation = next(
-            (val for key, val in {"22.5": 22.5, "45": 45, "90": 90, "135": 135, "180": 180, "360": 360}.items() if key in cell.name),
+            (val for key, val in {"22.5": 22.5, "45": 45, "90": 90, "135": 135, "180": 180, "360": 360}.items() if
+             key in cell.name),
             0) / 90
 
         if "skidhi" in cell.name:
@@ -1769,8 +1968,8 @@ class Grid:
                 r_f = -r_f
                 r_b = -r_b
 
-            if f is not None: self.rotate_cell(self[fx, fy], r_f, to_side(f.direction, cell.direction))
-            if b is not None: self.rotate_cell(self[bx, by], r_b, to_side(b.direction, (cell.direction + 2) % 4))
+            if f: self.rotate_cell(self[fx, fy], r_f, to_side(f.direction, cell.direction))
+            if b: self.rotate_cell(self[bx, by], r_b, to_side(b.direction, (cell.direction + 2) % 4))
             cell.noupdate = True
             return
 
@@ -1792,7 +1991,7 @@ class Grid:
         self.do_basic_gear(cell.x, cell.y, amt)
 
     def DoHelix(self, cell, amt):
-        if cell is None: return
+        if not cell: return
         self.push_cell(cell.x, cell.y, to_vec(cell.direction))
 
     def DoAutoCrash(self, x, y, cell):
@@ -1812,11 +2011,11 @@ class Grid:
             "ccw super generator": -1,
         }
         front_output = front_outputs.get(cell.name, 0)
-        fx, fy, k, _ = self.step_forward(x, y, to_vec(cell.direction+front_output))
+        fx, fy, k, _ = self.step_forward(x, y, to_vec(cell.direction + front_output))
         while True:
             cx, cy, j, back_vars = self.step_backward(cx, cy, to_vec(cell.direction))
             cc = back_vars["end"]
-            if cc is None:
+            if not cc:
                 break
             else:
                 cc.direction += front_output
@@ -1828,16 +2027,17 @@ class Grid:
                 else:
                     cc = gen_as(cc, side)
                     if cc is False: continue
-                    to_generate.append((Cell((cc.direction+front_output)%4, "supergenstorage", v={"storing": cc}), side))
+                    to_generate.append(
+                        (Cell((cc.direction + front_output) % 4, "supergenstorage", v={"storing": cc}), side))
 
         for c, side in to_generate:
             self.push_cell(fx, fy, k, {"replacecell": c})
 
         cx, cy = x, y
         while True:
-            cx, cy, _, end_vars = self.step_forward(cx, cy, to_vec(cell.direction+front_output))
+            cx, cy, _, end_vars = self.step_forward(cx, cy, to_vec(cell.direction + front_output))
             cc = end_vars["end"]
-            if cc is None:
+            if not cc:
                 break
             elif cc.name == "supergenstorage":
                 self[cx, cy] = self[cx, cy].storing_raw
@@ -1846,7 +2046,7 @@ class Grid:
         bx, by, j, back_vars = self.step_backward(x, y, to_vec(cell.direction))
         copy = back_vars["end"]
         fx, fy, k, _ = self.step_forward(x, y, to_vec(cell.direction))
-        if copy is None: return
+        if not copy: return
         g_a = gen_as(copy, to_side(copy.direction, to_dir(j)))
         if g_a is False: return
         copy = g_a
@@ -1868,7 +2068,7 @@ class Grid:
         bx, by, j, back_vars = self.step_backward(x, y, to_vec(cell.direction))
         copy = back_vars["end"]
         fx, fy, k, _ = self.step_forward(x, y, to_vec((cell.direction + front_output)))
-        if copy is None: return
+        if not copy: return
         if is_nonexistent(copy, to_side(copy.direction, to_dir(j))): return
         g_a = gen_as(copy, to_side(copy.direction, to_dir(j)))
         if g_a is False: return
@@ -1885,7 +2085,7 @@ class Grid:
         back = back_vars["end_raw"]
         fx, fy, k, front_vars = self.step_forward(x, y, to_vec(cell.direction))
         target = front_vars["end_raw"]
-        if back is None or target is None: return
+        if not back or not target: return
         if self.get_coin_price(back) is not None:
             target.vars["coins"] += self.get_coin_price(back, target)
             self[bx, by] = None
@@ -1898,7 +2098,7 @@ class Grid:
         back = back_vars["end_raw"]
         fx, fy, k, front_vars = self.step_forward(x, y, to_vec(cell.direction))
         target = front_vars["end_raw"]
-        if back is None or target is None: return
+        if not back or not target: return
         if self.get_coin_price(back) is not None:
             target.vars["coins"] += self.get_coin_price(back, target)
             self[bx, by] = None
@@ -1910,6 +2110,13 @@ class Grid:
         neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
         for k, (i, j, c) in neighbor_func(x, y).items():
             self.redirect_cell(c, cell.direction, to_side(c.direction, k))
+
+    def DoProtector(self, x, y, cell):
+        neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
+        if cell.name == "protector":
+            for k, (i, j, c) in neighbor_func(x, y).items():
+                self.protect_cell(c, to_side(c.direction, k))
+        self.protect_cell(cell)
 
     def DoThawer(self, x, y, cell):
         if cell.name == "thawer":
@@ -1933,7 +2140,8 @@ class Grid:
         if cell.name == "electrocutor":
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
             for k, (i, j, c) in neighbor_func(x, y).items():
-                self.electrocute_cell(c, cell.properties["Numerator"]/cell.properties["Denominator"], to_side(c.direction, k))
+                self.electrocute_cell(c, cell.properties["Numerator"] / cell.properties["Denominator"],
+                                      to_side(c.direction, k))
 
     def DoCopper(self, x, y, cell):
         if cell.name == "copper":
@@ -1962,16 +2170,16 @@ class Grid:
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
             for k, (i, j, c) in neighbor_func(x, y).items():
                 self.la_power_cell(c, to_side(c.direction, k))
-                
+
         if cell.name == "la arrow":
             nx, ny, ndir, end_vars = self.step_forward(x, y, to_vec(cell.direction))
             ncell = end_vars["end_raw"]
-            if ncell is not None and cell.vars.get("la_powered", False):
+            if ncell and cell.vars.get("la_powered", False):
                 self.la_power_cell(ncell, to_side(ncell.direction, to_dir(ndir)))
         if cell.name == "la blocker":
             nx, ny, ndir, end_vars = self.step_forward(x, y, to_vec(cell.direction))
             ncell = end_vars["end_raw"]
-            if ncell is not None and cell.vars.get("la_powered", False):
+            if ncell and cell.vars.get("la_powered", False):
                 self.la_unpower_cell(ncell, to_side(ncell.direction, to_dir(ndir)))
 
     def do_basic_gear(self, gear_x, gear_y, rotation):
@@ -1979,13 +2187,13 @@ class Grid:
         gears = ["cw gear", "ccw gear", "slow cw gear", "slow ccw gear", "fast cw gear", "fast ccw gear", "gyro", "jam"]
 
         for i, (nx, ny, c) in neighbors.items():
-            if c is None: continue
+            if not c: continue
             if c.name in gears:
                 return
             if is_unbreakable(c, "gear", to_side(c.direction, i)):
                 return
 
-        ring = [i for i, (_, _, c) in neighbors.items() if c is None or c.name != "jelly"]
+        ring = [i for i, (_, _, c) in neighbors.items() if not c or c.name != "jelly"]
         steps = round(rotation * 2)
 
         self.rotate_cell_raw(self[gear_x, gear_y], rotation, 0)
@@ -1996,7 +2204,7 @@ class Grid:
 
         for idx, i in enumerate(ring):
             cell = neighbors[i][2]
-            if cell is None: continue
+            if not cell: continue
             tx, ty, _ = neighbors[ring[(idx + steps) % len(ring)]]
             to_copy = cell.copy()
             to_copy.anim_center = (gear_x, gear_y)
@@ -2035,20 +2243,20 @@ class _Scratch(Grid):
 
     def __getitem__(self, key):
         x, y = key
-        if x is None or y is None: return None
-        if not (0 <= x < self.width and 0 <= y < self.height): return None
+        if x is None or y is None: return EMPTY
+        if not (0 <= x < self.width and 0 <= y < self.height): return EMPTY
         pos = (x, y)
         if pos in self.layer:
             return self.layer[pos]
         c = self.base.grid[x][y]
-        if c is not None:
-            n = c.copy()
-            n.vars = deepcopy(c.vars)
-            n.oldcell = c.oldcell
-            n.anim_center = c.anim_center
-            n.x, n.y = x, y
-            self.positions[n] = pos
-            c = n
+        if not c:
+            return c
+        n = c.copy()
+        n.oldcell = c.oldcell
+        n.anim_center = c.anim_center
+        n.x, n.y = x, y
+        self.positions[n] = pos
+        c = n
         self.layer[pos] = c
         return c
 
@@ -2056,10 +2264,13 @@ class _Scratch(Grid):
         x, y = key
         if x is None or y is None: return
         if not (0 <= x < self.width and 0 <= y < self.height): return
+        if value is None:
+            value = EMPTY
         self.layer[(x, y)] = value
-        if value is not None:
+        if value:
             self.positions[value] = (x, y)
             value.x = x
             value.y = y
+
 
 grid = Grid(grid_width, grid_height, wrap=False)

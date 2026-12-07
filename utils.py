@@ -1,8 +1,27 @@
-import builtins
 import functools
 import math
 import pygame
-from random import choice
+import sympy as sp
+from sympy.parsing.sympy_parser import (
+    parse_expr,
+    standard_transformations,
+    implicit_multiplication_application,
+    convert_equals_signs
+)
+
+def check_relation(expression_str, value, var_name='x'):
+    transformations = standard_transformations + (
+        implicit_multiplication_application,
+        convert_equals_signs
+    )
+    variable = sp.Symbol(var_name)
+    relation = parse_expr(
+        expression_str,
+        local_dict={var_name: variable},
+        transformations=transformations
+    )
+    result = relation.subs(variable, value)
+    return bool(result)
 
 def compose(*functions):
     return functools.reduce(lambda f, g: lambda x: f(g(x)), functions)
@@ -29,10 +48,11 @@ def get_item(lst, index, default=None):
     except IndexError:
         return default
 
-def replace(obj1, obj2):
-    if not isinstance(obj2, type(obj1)):
-        raise TypeError
-    vars(obj1).update(vars(obj2))
+def replace(target, new):
+    if target is new: return
+    target.__class__ = new.__class__
+    target.__dict__.clear()
+    target.__dict__.update(new.__dict__)
 
 def distance(a: tuple, b: tuple):
     ax, ay = a
