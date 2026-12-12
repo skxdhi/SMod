@@ -12,9 +12,10 @@ import pygame
 
 player_input = []
 
-
+sound_channels = {}
 def play_sound(sound_name):
-    audio[sound_name].play()
+    if sound_channels.get(sound_name) and sound_channels[sound_name].get_busy(): return
+    sound_channels[sound_name] = audio[sound_name].play()
 
 
 present_names = set()
@@ -77,7 +78,10 @@ chunks = {
     "inertia": ["rotatable inertia"],
     "logic arrows": ["la source", "la arrow", "la blocker"],
     "disabler": ["ifier"],
-    "protector": ["monoprotector"]
+    "protector": ["selfprotector"],
+    "nudger": ["missile"],
+    "damager": ["selfdamager"],
+    "patron": ["betrayer"],
 }
 
 
@@ -198,6 +202,7 @@ add_tag("isdestroyer", {
     "levophysical trash": basic_destroy,
     "forker": forker_destroy,
     "spooner": spooner_destroy,
+    "missile": basic_destroy,
 })
 
 add_tag("collectable", {
@@ -513,6 +518,7 @@ def make_subtick(chunk, condition=None, directional=False, postqueue=None, simul
 
 
 subticks = [
+    make_subtick("patron"),
     make_subtick("thawer"),
     make_subtick("freezer"),
     make_subtick("enabler"),
@@ -769,13 +775,26 @@ class Grid:
         return l
 
     def can_damage(self, cell, side=None):
+        if not cell: return
         unbreakable = (side is not None and is_unbreakable(cell, "damage", side))
         protected = cell.effects.protected
-        return cell and (not unbreakable) and (not protected)
+        return (not unbreakable) and (not protected)
 
-    def damage_cell(self, cell, dmg=1, side=None):
+    def damage_cell(self, cell, dmg=1, side=None, vars=None):
+        vars = vars or {}
+        vars["patrons_passed"] = vars.get("patrons_passed", set())
         if not cell: return True
         if not self.can_damage(cell, side): return False
+        if (patrons:=set(cell.vars.get("patron"))):
+            patrons -= vars["patrons_passed"]
+            if patrons:
+                patron = random.choice(tuple(patrons))
+                nvars = dict(vars)
+                nvars["patrons_passed"].add(patron)
+                return self.damage_cell(patron, dmg, side, vars=nvars)
+        if (betrayeds:=set(cell.vars.get("betrayer"))):
+            betrayed = random.choice(tuple(betrayeds))
+            return self.damage_cell(betrayed, dmg, side, vars=vars)
         can_anim = False
         cell_copy = cell.copy()
         if self[cell.x, cell.y] is cell:
@@ -783,12 +802,27 @@ class Grid:
         on_damage(side, cell, dmg)
         if can_anim and (cell is EMPTY):
             self.eat_cell(cell_copy.x, cell_copy.y, cell_copy.x, cell_copy.y, cell=cell_copy)
+        play_sound("destroy")
         return True
 
     def protect_cell(self, cell, side=None):
         if cell:
             if side is not None and is_unbreakable(cell, "protect", side): return
             cell.effects.protected = True
+
+    def patron_protect_cell(self, cell, patron, side=None):
+        if cell:
+            if side is not None and is_unbreakable(cell, "protect", side): return
+            cell.vars["patron"] = cell.vars.get("patron", set())
+            if patron in cell.vars["patron"]: return
+            cell.vars["patron"].add(patron)
+
+    def betray_protect_cell(self, target, betrayer, side=None):
+        if target and betrayer:
+            if side is not None and is_unbreakable(target, "protect", side): return
+            betrayer.vars["betrayer"] = betrayer.vars.get("betrayer", set())
+            if target in betrayer.vars["betrayer"]: return
+            betrayer.vars["betrayer"].add(target)
 
     def la_power_cell(self, cell, side=None):
         if cell:
@@ -1404,7 +1438,8 @@ class Grid:
             elif down_ok:
                 self[x, y] = downcopy
                 self.push_cell(x, y, to_vec(down_dir), {"replacecell": None, "ignore_first": True})
-        if cell.name in ["enemy", "weak enemy", "strong enemy", "balanced enemy", "bulk enemy", "bread"]:
+        if cell.name in ["enemy", "weak enemy", "strong enemy", "balanced enemy", "bulk enemy", "bread",
+                         "missile"]:
             can_collide = True
             if cell.name == "bread":
                 if cell.properties["Numerator"] / cell.properties["Denominator"] > flags["force"]:
@@ -1419,11 +1454,11 @@ class Grid:
                         self.damage_cell(self[*lastpos], side=(side+2)%4)
                     else:
                         flags["replacecell"] = None
-                self.damage_cell(self[x, y], side=side)
                 if cell.name == "bulk enemy":
                     success = False
                 else:
                     flags["break"] = True
+                self.damage_cell(self[x, y], side=side)
                 play_sound("destroy")
         elif cell.name == "squish enemy":
             v = deepcopy(flags)
@@ -1725,6 +1760,14 @@ class Grid:
     def DoNudger(self, x, y, cell):
         if cell.name == "nudger":
             self.nudge_cell(x, y, to_vec(cell.direction))
+        if cell.name == "missile":
+            ok = self.nudge_cell(x, y, to_vec(cell.direction))
+            _, _, _, nvars = self.step_forward(x, y, to_vec(cell.direction))
+            target = nvars["end_raw"]
+            if (not ok and self.can_damage(cell, to_side(cell.direction, cell.direction)) and
+                    target and self.can_damage(target, to_side(target.direction, cell.direction))):
+                self.damage_cell(target, side=to_side(target.direction, cell.direction))
+                self.damage_cell(cell, side=to_side(cell.direction, cell.direction))
 
     def DoMover(self, x, y, cell):
         if cell.name in ["mover", "skidhi 90", "player mover"]:
@@ -1876,6 +1919,8 @@ class Grid:
             for k, (i, j, c) in neighbor_func(x, y).items():
                 if not c: continue
                 self.damage_cell(c, side=to_side(c.direction, k))
+        if cell.name == "selfdamager":
+            self.damage_cell(cell)
 
     def DoRepulsor(self, x, y, cell):
         if cell.name == "repulsor":
@@ -2117,6 +2162,15 @@ class Grid:
             for k, (i, j, c) in neighbor_func(x, y).items():
                 self.protect_cell(c, to_side(c.direction, k))
         self.protect_cell(cell)
+
+    def DoPatron(self, x, y, cell):
+        neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
+        if cell.name == "patron":
+            for k, (i, j, c) in neighbor_func(x, y).items():
+                self.patron_protect_cell(c, cell, to_side(c.direction, k))
+        if cell.name == "betrayer":
+            for k, (i, j, c) in neighbor_func(x, y).items():
+                self.betray_protect_cell(c, cell, to_side(c.direction, k))
 
     def DoThawer(self, x, y, cell):
         if cell.name == "thawer":
