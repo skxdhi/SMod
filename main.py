@@ -252,7 +252,11 @@ celltypes = {
     "component": {"desc": "A Resistance but lets cells through if the force being applied to it satisfies a certain equation (e.x. \"x=4\" acts like a Resistance with a mass of 4)."},
     "damager": {"desc": "Damages neighboring cells."},
     "protector": {"desc": "Prevents neighboring cells and itself from taking damage."},
-    "monoprotector": {"desc": "Prevents itself from taking damage."},
+    "selfprotector": {"desc": "Prevents itself from taking damage."},
+    "missile": {"desc": "A moving Enemy, whenever it hits a cell it collides like an Enemy."},
+    "patron": {"desc": "Whenever a cell it is protecting takes damage, it redirects the hit to itself instead."},
+    "selfdamager": {"desc": "Damages itself."},
+    #"betrayer": {"desc": "Whenever this cell takes damage, it redirects the hit to one of its neighbors instead."}
 }
 
 subcategories = {
@@ -282,6 +286,7 @@ subcategories = {
     "walls": ["wall", "ghost"],
     "trashes": ["trash", "jump trash", "attack trash", "physical trash", "dextrophysical trash", "levophysical trash", "squish trash", "bulk trash", "omega trash"],
     "enemies": ["enemy", "weak enemy", "strong enemy", "balanced enemy", "squish enemy", "bulk enemy", "bread"],
+    "missiles": ["missile"],
     "divergers": ["curve diverger", "acute curve diverger", "obtuse curve diverger", "bicurve diverger",
                   "straight diverger", "bistraight diverger", "diode diverger"],
     "forkers": ["forker"],
@@ -303,8 +308,8 @@ subcategories = {
     "converters": ["converter"],
     "logic arrows": ["la source", "la arrow", "la blocker"],
     "omegas": ["omega", "omega trash"],
-    "damagers": ["damager"],
-    "protectors": ["protector", "monoprotector"],
+    "damagers": ["damager", "selfdamager"],
+    "protectors": ["protector", "selfprotector", "patron"],
 
     "basic tools": ["eraser", "picker"],
 }
@@ -312,7 +317,7 @@ subcategories = {
 categories = {
     "Tools": [subcategories["basic tools"], images["eraser"]],
     "Base": [subcategories["pushables"], subcategories["weights"], subcategories["walls"], subcategories["other pushables"], images["push"]],
-    "Movers": [subcategories["movers"], subcategories["pullers"], subcategories["drillers"], subcategories["crushers"], subcategories["nudgers"], subcategories["players"], subcategories["other movers"], images["mover"]],
+    "Movers": [subcategories["movers"], subcategories["pullers"], subcategories["drillers"], subcategories["crushers"], subcategories["nudgers"], subcategories["players"], subcategories["missiles"], subcategories["other movers"], images["mover"]],
     "Recreation": [subcategories["generators"], subcategories["super generators"], subcategories["converters"], subcategories["generatables"],
                    images["generator"]],
     "Rotators": [subcategories["rotators"], subcategories["slow rotators"], subcategories["redirectors"],
@@ -320,7 +325,7 @@ categories = {
                  images["cw 90 rotator"]],
     "Forcers": [subcategories["repulsors"], subcategories["impulsors"], subcategories["gears"],
                 subcategories["mirrors"], images["repulsor"]],
-    "Destroyers": [subcategories["trashes"], subcategories["enemies"], subcategories["damagers"],  images["trash"]],
+    "Destroyers": [subcategories["trashes"], subcategories["enemies"], subcategories["missiles"], subcategories["damagers"],  images["trash"]],
     "Divergers": [subcategories["divergers"], subcategories["forkers"], subcategories["spooners"], subcategories["coin divergers"], images["curve diverger"]],
     "Effect Givers": [subcategories["freezers"], subcategories["disablers"], subcategories["electrocutors"], subcategories["protectors"], images["freezer"]],
     "Other": [subcategories["storing"], subcategories["brightness"], subcategories["coins"],
@@ -1271,6 +1276,10 @@ def draw_grid():
             if cell.vars["coins"] != 0:
                 draw_cell(draw_x, draw_y, 0, "coins", flags={"x": x, "y": y})
                 draw_text(draw_x, draw_y-0.325, 0, "coins", {"x": x, "y": y}, str(cell.vars["coins"]))
+            if cell.vars.get("patron"):
+                draw_cell(draw_x, draw_y, 0, "effects/patroned", flags={"x": x, "y": y})
+            if cell.vars.get("betrayer"):
+                draw_cell(draw_x, draw_y, 0, "effects/betrayed", flags={"x": x, "y": y})
             for effect in vars(cell.effects):
                 if not getattr(cell.effects, effect): continue
                 if isinstance(effect, list): effect = effect[0]
@@ -1349,6 +1358,8 @@ def reset_cells():
             for effect in vars(cell.effects):
                 if effect not in perm_effects:
                     setattr(cell.effects, effect, False)
+            cell.vars["patron"] = set()
+            cell.vars["betrayer"] = set()
 
             if cell.name[0:3] == "la ":
                 if not cell.vars.get("was_powered"): cell.vars["la_powered"] = False
