@@ -1048,6 +1048,12 @@ class Grid:
                         pass
                     else:
                         break
+                elif cell.name == "loop diverger":
+                    if side == 2:
+                        direction.rotate(1)
+                        direction.rotate(1)
+                    else:
+                        break
                 elif cell.name == "coin diverger":
                     if vars["lastcell"]:
                         if vars["lastcell"].vars["coins"] >= cell.properties["Cost"]:

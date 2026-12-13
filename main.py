@@ -256,6 +256,7 @@ celltypes = {
     "missile": {"desc": "A moving Enemy, whenever it hits a cell it collides like an Enemy."},
     "patron": {"desc": "Whenever a cell it is protecting takes damage, it redirects the hit to itself instead."},
     "selfdamager": {"desc": "Damages itself."},
+    "loop diverger": {"desc": "Guess."},
     #"betrayer": {"desc": "Whenever this cell takes damage, it redirects the hit to one of its neighbors instead."}
 }
 
@@ -288,7 +289,7 @@ subcategories = {
     "enemies": ["enemy", "weak enemy", "strong enemy", "balanced enemy", "squish enemy", "bulk enemy", "bread"],
     "missiles": ["missile"],
     "divergers": ["curve diverger", "acute curve diverger", "obtuse curve diverger", "bicurve diverger",
-                  "straight diverger", "bistraight diverger", "diode diverger"],
+                  "straight diverger", "bistraight diverger", "diode diverger","loop diverger"],
     "forkers": ["forker"],
     "spooners": ["spooner"],
     "coin divergers": ["coin diverger"],
