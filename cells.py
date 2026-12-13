@@ -286,7 +286,6 @@ def copy_vars(d):
         out[k] = v if type(v) in (int, float, str, bool, type(None)) else deepcopy(v)
     return out
 
-
 class EffectList:
     def __init__(self, d=None):
         d = d or {}
@@ -506,6 +505,28 @@ add_tag("on_damage", {
     "balanced enemy": strong_damage("weak enemy"),
 })
 
+add_tag("is_enemy", {
+    "enemy": True,
+    "weak enemy": True,
+    "strong enemy": True,
+    "balanced enemy": True,
+    "squish enemy": True,
+    "bulk enemy": True,
+})
+
+add_tag("is_neutral", {
+    "player": True,
+    "player mover": True,
+    "anti player": True,
+    "puller player": True,
+})
+
+def get_enemy_tag(cell):
+    if get_tag(cell.name, "is_enemy"):
+        return "enemy"
+    if get_tag(cell.name, "is_neutral"):
+        return "neutral"
+    return None
 
 def make_subtick(chunk, condition=None, directional=False, postqueue=None, simul=False, reversed=False, groups=None):
     if not condition:
@@ -559,10 +580,15 @@ class Grid:
         self.width = width
         self.height = height
         self.grid = [[EMPTY] * height for _ in range(width)]
+        for x in range(self.width):
+            for y in range(self.height):
+                if x == 0 or y == 0 or x == width - 1 or y == height - 1:
+                    self.grid[x][y] = Cell(0, "ghost")
         self.eaten = []
         self.ticks = 0
         self.wrap = wrap
         self.positions = weakref.WeakKeyDictionary()
+        self.init_enemy_counts = {}
 
     def __getitem__(self, key):
         x, y = key
@@ -581,8 +607,11 @@ class Grid:
             x %= self.width
             y %= self.height
         if not (0 <= x < self.width and 0 <= y < self.height): return
+
         if value is None:
             value = EMPTY
+        if x == 0 or y == 0 or x == self.width - 1 or y == self.height - 1:
+            value = Cell(0, "ghost")
         self.grid[x][y] = value
         if value:
             self.positions[value] = (x, y)
@@ -593,6 +622,27 @@ class Grid:
         for x in range(self.width):
             for y in range(self.height):
                 yield x, y, self[x, y]
+
+    def count_enemies(self):
+        counts = {"enemy": 0, "neutral": 0}
+        for etag, _ in counts.items():
+            counts[etag] = sum([(1 if get_enemy_tag(cell) == etag else 0) for x, y, cell in self])
+        return counts
+
+    def check_enemies(self):
+        if not self.init_enemy_counts:
+            return None
+        counts = self.count_enemies()
+        if self.init_enemy_counts["neutral"] and counts["neutral"] == 0: return "lose"
+        if self.init_enemy_counts["enemy"] and counts["enemy"] == 0: return "win"
+        return None
+
+    def clear(self):
+        for x in range(self.width):
+            for y in range(self.height):
+                self[x, y] = None
+                if x == 0 or y == 0 or x == grid.width - 1 or y == grid.height - 1:
+                    grid[x, y] = Cell(0, "ghost")
 
     def update_cells(self):
         active_cells = []
@@ -2243,7 +2293,7 @@ class Grid:
                 self.la_unpower_cell(ncell, to_side(ncell.direction, to_dir(ndir)))
 
     def do_basic_gear(self, gear_x, gear_y, rotation):
-        neighbors = self.get_surrounding(gear_x, gear_y)
+        neighbors = self.get_surrounding(gear_x, gear_y, flags={"skip_empty": False})
         gears = ["cw gear", "ccw gear", "slow cw gear", "slow ccw gear", "fast cw gear", "fast ccw gear", "gyro", "jam"]
 
         for i, (nx, ny, c) in neighbors.items():
@@ -2253,14 +2303,14 @@ class Grid:
             if is_unbreakable(c, "gear", to_side(c.direction, i)):
                 return
 
-        ring = [i for i, (_, _, c) in neighbors.items() if not c or c.name != "jelly"]
+        ring = [i for i, (_, _, c) in neighbors.items() if c.name != "jelly"]
         steps = round(rotation * 2)
 
         self.rotate_cell_raw(self[gear_x, gear_y], rotation, 0)
 
         for i in ring:
             nx, ny, _ = neighbors[i]
-            self[nx, ny] = None
+            self[nx, ny] = EMPTY
 
         for idx, i in enumerate(ring):
             cell = neighbors[i][2]

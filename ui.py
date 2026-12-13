@@ -1,52 +1,95 @@
+import textwrap
+
 import pygame
 import utils
 
+
 class UI:
-    def __init__(self, elements=None):
-        self.elements = elements if elements is not None else []
-        self.enabled = True
+    def __init__(self, font=None, small_font=None):
+        self.font = font
+        self.small_font = small_font
+        self.menus = {}
+        self.disabled = set()
 
-    def clear(self, *inputs):
-        if len(inputs) == 0:
-            self.elements = []
+    def add(self, element, menu, group=None):
+        self.menus.setdefault(menu, [])
+        if group is not None:
+            element.group = group
+        if isinstance(element, Popup):
+            self.menus[menu] = [i for i in self.menus[menu] if not isinstance(i, Popup)]
+        element.menu = menu
+        self.menus[menu].append(element)
+        return element
+
+    def elements(self, menu):
+        return self.menus.get(menu, [])
+
+    def clear(self, menu, *groups):
+        if not groups:
+            self.menus[menu] = []
             return
-        self.elements = [
-            b for b in self.elements
-            if not any(i in getattr(b, "tag", "") for i in inputs)
-        ]
+        self.menus[menu] = [e for e in self.elements(menu) if getattr(e, "group", "") not in groups]
 
-    def draw(self):
-        if not self.enabled: return
-        for element in self.elements:
-            element.draw()
+    def set_enabled(self, menu, enabled):
+        if enabled:
+            self.disabled.discard(menu)
+        else:
+            self.disabled.add(menu)
 
-    def click(self):
-        if not self.enabled: return
-        for element in self.elements:
-            if getattr(element, "hover", None):
-                if not element.hover():
-                    continue
-            else:
-                continue
-            if getattr(element, "click", None):
-                element.click()
+    def draw(self, *menus):
+        for menu in menus:
+            if menu in self.disabled: continue
+            for element in self.elements(menu):
+                element.draw()
 
-    def hover(self):
-        if not self.enabled: return
-        for element in self.elements:
-            if getattr(element, "hover", None):
-                if element.hover():
+    def click(self, *menus):
+        for menu in menus:
+            if menu in self.disabled: continue
+            for element in list(self.elements(menu)):
+                if getattr(element, "hover", None) and element.hover() and getattr(element, "click", None):
+                    element.click()
+
+    def hover(self, *menus):
+        for menu in menus:
+            if menu in self.disabled: continue
+            for element in self.elements(menu):
+                if getattr(element, "hover", None) and element.hover():
                     return element
         return None
 
-    def update_animation(self, dt):
-        if not self.enabled: return
-        for element in self.elements:
-            element.update_animation(dt)
+    def update_animation(self, dt, *menus):
+        for menu in menus:
+            if menu in self.disabled: continue
+            for element in self.elements(menu):
+                element.update_animation(dt)
+
+    def draw_tooltip(self, *menus):
+        element = self.hover(*menus)
+        if element is None or not element.name:
+            return
+        screen = pygame.display.get_surface()
+        mouse_x, mouse_y = pygame.mouse.get_pos()
+        title = self.font.render(element.name, True, (255,) * 3)
+        lines = []
+        for line in (element.desc or "").splitlines():
+            lines.extend(textwrap.wrap(line, width=50) or [""])
+        spacing = self.small_font.get_linesize()
+        line_w = max([self.small_font.size(l)[0] for l in lines], default=0)
+        w = max(title.get_width() + 20, line_w + 20, 150)
+        h = max(title.get_height() + len(lines) * spacing + 15, 50)
+        mouse_x = min(mouse_x, screen.get_width() - w)
+        mouse_y = min(mouse_y, screen.get_height() - h)
+        box = pygame.Rect(mouse_x, mouse_y, w, h)
+        pygame.draw.rect(screen, (80,) * 3, box)
+        pygame.draw.rect(screen, (60,) * 3, box, width=5)
+        screen.blit(title, (mouse_x + 10, mouse_y + 5))
+        y = mouse_y + title.get_height() + 5
+        for i, line in enumerate(lines):
+            screen.blit(self.small_font.render(line, True, (255,) * 3), (mouse_x + 10, y + i * spacing))
 
 
 class ButtonTemplate:
-    def __init__(self, x, y, width, height, func, anchor="top-left", enabled=True, anim_start_pos=None, tag=""):
+    def __init__(self, x, y, width, height, func, anchor="top-left", enabled=True, anim_start_pos=None, name="", desc="", group=""):
         self.base_x = x
         self.base_y = y
         self.width = width
@@ -54,7 +97,9 @@ class ButtonTemplate:
         self.func = func
         self.anchor = anchor.lower()
         self.enabled = enabled
-        self.tag = tag
+        self.name = name
+        self.desc = desc
+        self.group = group
         self.anim_progress = 0.0
         self.anim_start_pos = anim_start_pos if anim_start_pos else (0, 0)
 
@@ -115,8 +160,8 @@ class ButtonTemplate:
 
 
 class ImageButton(ButtonTemplate):
-    def __init__(self, x, y, width, height, image, func, anchor="top-left", enabled=True, anim_start_pos=None, tag=""):
-        super().__init__(x, y, width, height, func, anchor, enabled, anim_start_pos, tag)
+    def __init__(self, x, y, width, height, image, func, anchor="top-left", enabled=True, anim_start_pos=None, name="", desc="", group=""):
+        super().__init__(x, y, width, height, func, anchor, enabled, anim_start_pos, name, desc, group)
         self.image = pygame.transform.scale(image, (int(max(1, width)), int(max(1, height))))
         self.angle = 0
 
@@ -142,8 +187,8 @@ class ImageButton(ButtonTemplate):
 class TextButton(ButtonTemplate):
     def __init__(self, x, y, width, height, text, font, func, anchor="top-left", enabled=True, anim_start_pos=None,
                  text_color=(255, 255, 255), bg_color=(80, 80, 80), hover_bg_color=(100, 100, 100),
-                 border_color=(50, 50, 50), tag=""):
-        super().__init__(x, y, width, height, func, anchor, enabled, anim_start_pos, tag)
+                 border_color=(50, 50, 50), name="", desc="", group=""):
+        super().__init__(x, y, width, height, func, anchor, enabled, anim_start_pos, name, desc, group)
         self.text = text
         self.font = font
         self.text_color = text_color
@@ -172,8 +217,8 @@ class TextInput(ButtonTemplate):
                  anchor="top-left", enabled=True, numeric=False, allow_float=False,
                  text_color=(255, 255, 255), bg_color=(40, 40, 40),
                  active_bg=(50, 50, 70), border_color=(100, 100, 100),
-                 active_border=(120, 160, 220), tag=""):
-        super().__init__(x, y, width, height, lambda b: None, anchor, enabled, None, tag)
+                 active_border=(120, 160, 220), name="", desc="", group=""):
+        super().__init__(x, y, width, height, lambda b: None, anchor, enabled, None, name, desc, group)
         self.font = font
         self.text = str(initial)
         self.on_confirm = on_confirm
@@ -292,8 +337,8 @@ class Slider(ButtonTemplate):
                  label_width=0, value_width=0,
                  track_color=(40, 40, 40), fill_color=(120, 160, 220), handle_color=(230, 230, 230),
                  handle_hover_color=(255, 255, 255), border_color=(100, 100, 100),
-                 text_color=(255, 255, 255), tag=""):
-        super().__init__(x, y, width, height, lambda b: None, anchor, enabled, anim_start_pos, tag)
+                 text_color=(255, 255, 255), name="", desc="", group=""):
+        super().__init__(x, y, width, height, lambda b: None, anchor, enabled, anim_start_pos, name, desc, group)
         self.min_val = min_val
         self.max_val = max_val
         self.step = step
@@ -402,8 +447,8 @@ class Slider(ButtonTemplate):
 class ColorSwatch(ButtonTemplate):
     """A square that shows a colour. get_color is a function returning an (r, g, b) tuple."""
     def __init__(self, x, y, width, height, get_color, anchor="top-left", enabled=True, anim_start_pos=None,
-                 border_color=(50, 50, 50), tag=""):
-        super().__init__(x, y, width, height, lambda b: None, anchor, enabled, anim_start_pos, tag)
+                 border_color=(50, 50, 50), name="", desc="", group=""):
+        super().__init__(x, y, width, height, lambda b: None, anchor, enabled, anim_start_pos, name, desc, group)
         self.get_color = get_color
         self.border_color = border_color
 
@@ -418,3 +463,76 @@ class ColorSwatch(ButtonTemplate):
         r, g, b = (max(0, min(255, int(c))) for c in self.get_color()[:3])
         pygame.draw.rect(screen, (r, g, b), rect)
         pygame.draw.rect(screen, self.border_color, rect, width=3)
+
+class Popup:
+    def __init__(self, options, font, x=None, y=None):
+        mouse_x, mouse_y = pygame.mouse.get_pos()
+        screen = pygame.display.get_surface()
+        sw, sh = screen.get_size() if screen else (800, 600)
+        self.x = (mouse_x / sw) if x is None else max(0, min(1, x))
+        self.y = (mouse_y / sh) if y is None else max(0, min(1, y))
+        self.options = options
+        self.enabled = True
+        self.font = font
+        self.option_height = 32
+        self.padding = 8
+        self.width = max((self.font.size(name)[0] + 36 for name in options), default=0) + self.padding * 2
+        self.height = len(options) * self.option_height + self.padding * 2
+        self.name = False
+        self.group = None
+
+    @property
+    def screen_x(self):
+        screen = pygame.display.get_surface()
+        sw = screen.get_width() if screen else 800
+        x = int(self.x * sw)
+        if x + self.width > sw:
+            x -= self.width
+        return max(0, min(sw - self.width, x))
+
+    @property
+    def screen_y(self):
+        screen = pygame.display.get_surface()
+        sh = screen.get_height() if screen else 600
+        y = int(self.y * sh)
+        if y + self.height > sh:
+            y -= self.height
+        return max(0, min(sh - self.height, y))
+
+    def update_animation(self, dt):
+        pass
+
+    def hover(self):
+        if not self.enabled:
+            return False
+        return pygame.Rect(self.screen_x, self.screen_y, self.width, self.height).collidepoint(pygame.mouse.get_pos())
+
+    def click(self):
+        if not self.enabled:
+            return
+        mouse = pygame.mouse.get_pos()
+        for i, (name, (icon, callback)) in enumerate(self.options.items()):
+            rect = pygame.Rect(self.screen_x + self.padding, self.screen_y + self.padding + i * self.option_height, self.width - self.padding * 2, self.option_height)
+            if rect.collidepoint(mouse):
+                self.enabled = False
+                callback()
+                return
+        self.enabled = False
+
+    def draw(self):
+        if not self.enabled:
+            return
+        screen = pygame.display.get_surface()
+        x, y = self.screen_x, self.screen_y
+        rect = pygame.Rect(x, y, self.width, self.height)
+        pygame.draw.rect(screen, (80,) * 3, rect)
+        pygame.draw.rect(screen, (70,) * 3, rect, 10)
+        mouse = pygame.mouse.get_pos()
+        for i, (name, (icon, callback)) in enumerate(self.options.items()):
+            oy = y + self.padding + i * self.option_height
+            option_rect = pygame.Rect(x + self.padding, oy, self.width - self.padding * 2, self.option_height)
+            if option_rect.collidepoint(mouse):
+                pygame.draw.rect(screen, (65, 65, 65), option_rect, border_radius=3)
+            screen.blit(icon, (x + self.padding + 4, oy + (self.option_height - icon.get_height()) // 2))
+            text = self.font.render(name, True, (255, 255, 255))
+            screen.blit(text, (x + self.padding + 28, oy + (self.option_height - text.get_height()) // 2))

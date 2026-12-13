@@ -24,7 +24,10 @@ def check_relation(expression_str, value, var_name='x'):
     return bool(result)
 
 def compose(*functions):
-    return functools.reduce(lambda f, g: lambda x: f(g(x)), functions)
+    return functools.reduce(
+        lambda f, g: lambda *args, **kwargs: f(g(*args, **kwargs)),
+        functions
+    )
 
 def raise_random_error():
     raise RuntimeError("You got omega'd")
