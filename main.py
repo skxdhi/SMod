@@ -14,6 +14,8 @@ from utils import compose, lerp, lerp_angle, polar_lerp
 import pygame
 from functools import lru_cache
 
+import pyperclip
+
 
 def resource_path(relative_path):
     if hasattr(sys, '_MEIPASS'):
@@ -31,17 +33,13 @@ running = True
 pygame.font.init()
 font = pygame.font.Font(resource_path("Jersey10-Regular.ttf"), 32)
 small_font = pygame.font.Font(resource_path("Jersey10-Regular.ttf"), 20)
-very_big_font = pygame.font.Font(resource_path("Jersey10-Regular.ttf"), 300)
+very_big_font = pygame.font.Font(resource_path("Jersey10-Regular.ttf"), 90)
 fancy_graphics = True
 menu = "Main Menu"
 
 import ui
 
-GameUI = ui.UI([])
-MainMenuUI = ui.UI([])
-AdjMenuUI = ui.UI([])
-SettingsMenuUI = ui.UI([])
-CreditsMenuUI = ui.UI([])
+gui = ui.UI(font, small_font)
 
 adj_overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
 adj_overlay.fill((80,) * 4)
@@ -52,6 +50,7 @@ import cells
 player_input = cells.player_input
 grid = cells.grid
 saved = None
+on_saved_state = False
 Cell = cells.Cell
 pygame.display.set_caption("Cell Machine SMod")
 pygame.display.set_icon(pygame.image.load(resource_path("icon.ico")).convert_alpha())
@@ -73,6 +72,9 @@ adj_text_input = None
 
 coolbgthings = []
 last_spawn_time_of_coolbgthing = 0
+
+puzzle = False
+win_screen = None
 
 celltypes = {
     "mover": {"desc": "Moves one space per tick in the direction it is pointing, pushing the cells in its way."},
@@ -449,20 +451,6 @@ def play_sound(sound_name):
     audio[sound_name].play()
 
 
-def add_ui(element, tag=None, menu="Game"):
-    setattr(element, "tag", tag)
-    if menu == "Game":
-        GameUI.elements.append(element)
-    if menu == "Main Menu":
-        MainMenuUI.elements.append(element)
-    if menu == "Adj":
-        AdjMenuUI.elements.append(element)
-    if menu == "Settings":
-        SettingsMenuUI.elements.append(element)
-    if menu == "Credits":
-        CreditsMenuUI.elements.append(element)
-
-
 def select_cell(b, c):
     global selected_cell
     selected_cell["name"] = c
@@ -487,20 +475,21 @@ subcat_positions = {}
 
 def update_category_buttons():
     global cat_positions
-    GameUI.clear("Category Button", "Subcategory Button", "Cell Button")
+    gui.clear("Game", "Category Button", "Subcategory Button", "Cell Button")
+    if puzzle: return
     cat_positions = {}
     for i, (cat_name, cat_data) in enumerate(categories.items()):
         cat_icon = cat_data[-1]
         bx, by = i * 70 + 20, 20
         cat_positions[cat_name] = [bx, by]
-        add_ui(
-            ui.ImageButton(bx, by, 60, 60, cat_icon, lambda b, c=cat_name: select_category(b, c), anchor="bottom-left"),
-            ["Category Button", cat_name])
+        gui.add(ui.ImageButton(bx, by, 60, 60, cat_icon, lambda b, c=cat_name: select_category(b, c),
+                               anchor="bottom-left", name=cat_name, group="Category Button"), "Game")
 
 
 def update_subcategory_buttons():
     global subcat_positions
-    GameUI.clear("Subcategory Button", "Cell Button")
+    gui.clear("Game", "Subcategory Button", "Cell Button")
+    if puzzle: return
     subcat_positions = {}
     if current_category in categories:
         cat_data = categories[current_category]
@@ -515,19 +504,21 @@ def update_subcategory_buttons():
             if subcat_name:
                 sbx, sby = j * 70 + 20, 90
                 subcat_positions[subcat_name] = [sbx, sby]
-                add_ui(ui.ImageButton(sbx, sby, 60, 60, subcat_icon, lambda b, s=subcat_name: select_subcategory(b, s),
-                                      anchor="bottom-left", anim_start_pos=(0, 70)),
-                       ["Subcategory Button", format_text(subcat_name)])
+                gui.add(ui.ImageButton(sbx, sby, 60, 60, subcat_icon, lambda b, s=subcat_name: select_subcategory(b, s),
+                                       anchor="bottom-left", anim_start_pos=(0, 70),
+                                       name=format_text(subcat_name), group="Subcategory Button"), "Game")
 
 
 def update_cell_buttons():
-    GameUI.clear("Cell Button")
+    gui.clear("Game", "Cell Button")
+    if puzzle: return
     if current_subcategory and current_subcategory in subcategories:
         cell_list = subcategories[current_subcategory]
         for k, cell_name in enumerate(cell_list):
-            add_ui(ui.ImageButton(k * 70 + 20, 160, 60, 60, images[cell_name],
-                                  lambda b, cn=cell_name: select_cell(b, cn), anchor="bottom-left",
-                                  anim_start_pos=(0, 70)), ["Cell Button", format_text(cell_name)])
+            gui.add(ui.ImageButton(k * 70 + 20, 160, 60, 60, images[cell_name],
+                                   lambda b, cn=cell_name: select_cell(b, cn), anchor="bottom-left",
+                                   anim_start_pos=(0, 70), name=format_text(cell_name),
+                                   desc=celltypes.get(cell_name, {}).get("desc", ""), group="Cell Button"), "Game")
 
 
 def format_text(text: str):
@@ -554,118 +545,6 @@ def wrap_text(text, threshold):
 def get_random_cell_name():
     return random.choice(list(celltypes.keys()))
 
-def draw_infobox():
-    mouse_x, mouse_y = pygame.mouse.get_pos()
-    btn_hovering = GameUI.hover()
-
-    if btn_hovering is not None and btn_hovering.tag[0] == "Cell Button":
-        desc = celltypes[(btn_hovering.tag[1]).lower()]["desc"]
-        title_text = font.render(btn_hovering.tag[1], True, (255,) * 3)
-        wrapped_desc = wrap_text(desc, 50)
-
-        line_spacing = small_font.get_linesize()
-        total_desc_height = len(wrapped_desc) * line_spacing
-
-        max_line_width = max([small_font.size(j)[0] for j in wrapped_desc]) if wrapped_desc else 0
-
-        w = max(title_text.get_width() + 20, max_line_width + 20, 150)
-        h = max(title_text.get_height() + total_desc_height + 15, 50)
-
-        mouse_y = min(mouse_y, screen.get_height() - h)
-        mouse_x = min(mouse_x, screen.get_width() - w)
-
-        box_rect = pygame.Rect(mouse_x, mouse_y, w, h)
-        pygame.draw.rect(screen, (80,) * 3, box_rect)
-        pygame.draw.rect(screen, (60,) * 3, box_rect, width=5)
-
-        screen.blit(title_text, (mouse_x + 10, mouse_y + 5))
-
-        start_x = mouse_x + 10
-        start_y = mouse_y + title_text.get_height() + 5
-
-        for i, line_str in enumerate(wrapped_desc):
-            line_surface = small_font.render(line_str, True, (255, 255, 255))
-            current_y = start_y + (i * line_spacing)
-            screen.blit(line_surface, (start_x, current_y))
-
-
-def draw_cate_infobox():
-    mouse_x, mouse_y = pygame.mouse.get_pos()
-    btn_hovering = GameUI.hover()
-
-    if btn_hovering is not None and btn_hovering.tag[0] in ["Category Button", "Subcategory Button"]:
-        title_text = font.render(btn_hovering.tag[1], True, (255,) * 3)
-
-        w = max(title_text.get_width() + 20, 150)
-        h = max(title_text.get_height() + 15, 50)
-
-        mouse_y = min(mouse_y, screen.get_height() - h)
-        mouse_x = min(mouse_x, screen.get_width() - w)
-
-        box_rect = pygame.Rect(mouse_x, mouse_y, w, h)
-        pygame.draw.rect(screen, (80,) * 3, box_rect)
-        pygame.draw.rect(screen, (60,) * 3, box_rect, width=5)
-
-        screen.blit(title_text, (mouse_x + 10, mouse_y + 5))
-
-
-def draw_main_infobox():
-    mouse_x, mouse_y = pygame.mouse.get_pos()
-    btn_hovering = MainMenuUI.hover()
-
-    if btn_hovering is not None and btn_hovering.tag[0] in ["Main Menu"]:
-        title_text = font.render(btn_hovering.tag[1], True, (255,) * 3)
-
-        w = max(title_text.get_width() + 20, 150)
-        h = max(title_text.get_height() + 15, 50)
-
-        mouse_y = min(mouse_y, screen.get_height() - h)
-        mouse_x = min(mouse_x, screen.get_width() - w)
-
-        box_rect = pygame.Rect(mouse_x, mouse_y, w, h)
-        pygame.draw.rect(screen, (80,) * 3, box_rect)
-        pygame.draw.rect(screen, (60,) * 3, box_rect, width=5)
-
-        screen.blit(title_text, (mouse_x + 10, mouse_y + 5))
-
-def draw_settings_infobox():
-    mouse_x, mouse_y = pygame.mouse.get_pos()
-    btn_hovering = SettingsMenuUI.hover()
-
-    if btn_hovering is not None and btn_hovering.tag[0] in ["Settings"]:
-        title_text = font.render(btn_hovering.tag[1], True, (255,) * 3)
-
-        w = max(title_text.get_width() + 20, 150)
-        h = max(title_text.get_height() + 15, 50)
-
-        mouse_y = min(mouse_y, screen.get_height() - h)
-        mouse_x = min(mouse_x, screen.get_width() - w)
-
-        box_rect = pygame.Rect(mouse_x, mouse_y, w, h)
-        pygame.draw.rect(screen, (80,) * 3, box_rect)
-        pygame.draw.rect(screen, (60,) * 3, box_rect, width=5)
-
-        screen.blit(title_text, (mouse_x + 10, mouse_y + 5))
-
-def draw_credits_infobox():
-    mouse_x, mouse_y = pygame.mouse.get_pos()
-    btn_hovering = CreditsMenuUI.hover()
-
-    if btn_hovering is not None and btn_hovering.tag[0] in ["Credits"]:
-        title_text = font.render(btn_hovering.tag[1], True, (255,) * 3)
-
-        w = max(title_text.get_width() + 20, 150)
-        h = max(title_text.get_height() + 15, 50)
-
-        mouse_y = min(mouse_y, screen.get_height() - h)
-        mouse_x = min(mouse_x, screen.get_width() - w)
-
-        box_rect = pygame.Rect(mouse_x, mouse_y, w, h)
-        pygame.draw.rect(screen, (80,) * 3, box_rect)
-        pygame.draw.rect(screen, (60,) * 3, box_rect, width=5)
-
-        screen.blit(title_text, (mouse_x + 10, mouse_y + 5))
-
 def close_adj_menu(b):
     global adj_menu_name, selected_adj_index, adj_text_input
     if adj_text_input and adj_text_input.active:
@@ -676,8 +555,8 @@ def close_adj_menu(b):
     rebuild_adj_menu()
 
 
-adj_close = ui.ImageButton(100, 100, 50, 50, images["close"], close_adj_menu, anchor="right")
-add_ui(adj_close, menu="Adj")
+adj_close = ui.ImageButton(100, 100, 50, 50, images["close"], close_adj_menu, anchor="right", name="Close")
+gui.add(adj_close, "Adj")
 
 
 def on_adj_value_confirm(text):
@@ -715,11 +594,10 @@ def select_adj_option(b, idx):
     selected_adj_index = idx
     rebuild_adj_menu()
 
-
 def rebuild_adj_menu():
     global selected_adj_index, adj_text_input
-    AdjMenuUI.clear()
-    add_ui(adj_close, menu="Adj")
+    gui.clear("Adj")
+    gui.add(adj_close, "Adj")
     adj_text_input = None
     if adj_menu_name is None:
         return
@@ -754,8 +632,9 @@ def rebuild_adj_menu():
             hover_bg_color=hover_bg,
             text_color=(255, 255, 255),
             border_color=border,
+            group="Adj Option",
         )
-        add_ui(opt_btn, ["Adj Option", f"opt_{i}"], menu="Adj")
+        gui.add(opt_btn, "Adj")
 
     sel = elems[selected_adj_index]
     t = sel["type"]
@@ -777,8 +656,9 @@ def rebuild_adj_menu():
             active_bg=(50, 50, 70),
             border_color=(100, 100, 100),
             active_border=(120, 160, 220),
+            group="Adj Control",
         )
-        add_ui(adj_text_input, ["Adj Control", "text_input"], menu="Adj")
+        gui.add(adj_text_input, "Adj")
 
     if t == "Direction":
         def direction_button_click(b):
@@ -789,11 +669,12 @@ def rebuild_adj_menu():
             input_x, ctrl_y, 50, 50,
             images["redirector"],
             direction_button_click,
+            name="Direction", group="Adj Control",
         )
 
         dir_button.angle = sel["current_val"] * -90
 
-        add_ui(dir_button, ["Adj Control", "button"], menu="Adj")
+        gui.add(dir_button, "Adj")
 
     if t == "Rotation":
         def get_rotation_image(value):
@@ -819,9 +700,10 @@ def rebuild_adj_menu():
             input_x, ctrl_y, 50, 50,
             get_rotation_image(sel["current_val"]),
             rotation_button_click,
+            name="Rotation", group="Adj Control",
         )
 
-        add_ui(rot_button, ["Adj Control", "button"], menu="Adj")
+        gui.add(rot_button, "Adj")
 
     if t == "Boolean":
         def get_boolean_image(value):
@@ -840,9 +722,10 @@ def rebuild_adj_menu():
             input_x, ctrl_y, 50, 50,
             get_boolean_image(sel["current_val"]),
             boolean_button_click,
+            name="Toggle", group="Adj Control",
         )
 
-        add_ui(bool_button, ["Adj Control", "button"], menu="Adj")
+        gui.add(bool_button, "Adj")
 
     if t == "Color":
         slider_w, slider_h, gap = 150, 36, 12
@@ -856,27 +739,27 @@ def rebuild_adj_menu():
             return setter
 
         for i, (label, fill) in enumerate(channels):
-            add_ui(ui.Slider(
+            gui.add(ui.Slider(
                 input_x, ctrl_y + i * (slider_h + gap), slider_w, slider_h,
                 min_val=0, max_val=255, value=int(sel["current_val"][i]),
                 on_change=make_channel_setter(i),
                 font=font, label=label, label_width=30, value_width=60,
-                fill_color=fill,
-            ), ["Adj Control", f"color_slider_{label}"], menu="Adj")
+                fill_color=fill, group="Adj Control",
+            ), "Adj")
 
         swatch_size = slider_h * 3 + gap * 2
-        add_ui(ui.ColorSwatch(
+        gui.add(ui.ColorSwatch(
             input_x + slider_w + 20, ctrl_y, swatch_size, swatch_size,
-            lambda: sel["current_val"],
-        ), ["Adj Control", "color_swatch"], menu="Adj")
+            lambda: sel["current_val"], group="Adj Control",
+        ), "Adj")
 
 
 def draw_adjustable_menu():
-    global adj_menu_name, AdjMenuUI, selected_adj_index
+    global adj_menu_name, selected_adj_index
     if adj_menu_name is None:
-        AdjMenuUI.enabled = False
+        gui.set_enabled("Adj", False)
         return
-    AdjMenuUI.enabled = True
+    gui.set_enabled("Adj", True)
     x = 80
     y = 80
     w = SCREEN_WIDTH - x * 2
@@ -899,6 +782,22 @@ def draw_adjustable_menu():
 
         type_surf = small_font.render(f"Type: {t}", True, (180, 180, 180))
         screen.blit(type_surf, (380, 120))
+
+def draw_win_screen():
+    if win_screen is None:
+        gui.set_enabled("Win Screen", False)
+        return
+    gui.set_enabled("Win Screen", True)
+    x = 80
+    y = 80
+    w = SCREEN_WIDTH - x * 2
+    h = SCREEN_HEIGHT - y * 2
+    pygame.draw.rect(screen, (80,) * 3, pygame.Rect(x, y, w, h))
+    pygame.draw.rect(screen, (70,) * 3, pygame.Rect(x, y, w, h), width=10)
+
+    if win_screen == "win":
+        title = very_big_font.render("You Win!", True, (0, 255, 0))
+        screen.blit(title, (screen.get_width()/2 - title.get_width()/2, 100))
 
 
 rebuild_adj_menu()
@@ -953,33 +852,52 @@ def quit_game(b):
     global menu
     menu = "Main Menu"
 
+def open_game_menu(b):
+    gui.add(ui.Popup({
+        "Back to Main Menu": (images["mover"], lambda: (play_sound("click"), quit_game(b))),
+        "Copy Level Code": (images["ccw generator"], lambda: (save_code())),
+        "Copy Level Code as Puzzle": (images["ccw generator"], lambda: (save_code(is_puzzle=True))),
+    }, font=gui.small_font), menu=menu)
 
-sim_button = ui.ImageButton(20, 20, 70, 70, images["mover"], toggle_sim)
-add_ui(sim_button, ["Simulation Button"])
-step_button = ui.ImageButton(95, 20, 70, 70, images["nudger"], step_sim)
-add_ui(step_button, ["Simulation Button"])
-quit_button = ui.ImageButton(20, 20, 70, 70, images["close"], compose(lambda x: play_sound("click"), quit_game),
-                             anchor="right")
-add_ui(quit_button, ["Simulation Button"])
-save_state_button = ui.ImageButton(20, 95, 70, 70, images["generator"], save_state, enabled=False)
-add_ui(save_state_button, ["Simulation Button"])
-load_state_button = ui.ImageButton(95, 95, 70, 70, images["180 rotator"],
-                                   compose(lambda x: play_sound("click"), load_state), enabled=False)
-add_ui(load_state_button, ["Simulation Button"])
-adj_button = ui.ImageButton(170, 20, 70, 70, images["edit"], compose(lambda x: play_sound("click"), to_adj_menu),
-                            enabled=False)
-add_ui(adj_button, ["Simulation Button"])
+def win_continue(b):
+    global menu, puzzle, win_screen
+    menu = "Main Menu"
+    puzzle = False
+    win_screen = None
 
-update_ui_elements()
+sim_button = gui.add(ui.ImageButton(20, 20, 70, 70, images["mover"], toggle_sim, name="Play / Pause",
+                                    group="Simulation Button"), "Game")
+step_button = gui.add(ui.ImageButton(95, 20, 70, 70, images["nudger"], step_sim, name="Step",
+                                     group="Simulation Button"), "Game")
+quit_button = gui.add(ui.ImageButton(20, 20, 70, 70, images["menu"],
+                                     compose(lambda x: play_sound("click"), open_game_menu), anchor="right",
+                                     name="Menu", group="Simulation Button"), "Game")
+save_state_button = gui.add(ui.ImageButton(20, 95, 70, 70, images["generator"], save_state, enabled=False,
+                                           name="Save State", group="Simulation Button"), "Game")
+load_state_button = gui.add(ui.ImageButton(95, 95, 70, 70, images["180 rotator"],
+                                           compose(lambda x: play_sound("click"), load_state), enabled=False,
+                                           name="Load State", group="Simulation Button"), "Game")
+adj_button = gui.add(ui.ImageButton(170, 20, 70, 70, images["edit"],
+                                    compose(lambda x: play_sound("click"), to_adj_menu), enabled=False,
+                                    name="Edit Properties", group="Simulation Button"), "Game")
 
+puzzle_continue_button = gui.add(ui.ImageButton(0, 120, 70, 70, images["mover"], win_continue, name="Continue",
+                                    group="Win Screen Button", anchor="center-bottom"), "Win Screen")
 
 def go_to_game(b):
-    global menu, grid
-    menu = "Game"
-    for x in range(grid.width):
-        for y in range(grid.height):
-            if x == 0 or y == 0 or x == grid.width - 1 or y == grid.height - 1:
-                grid[x, y] = Cell(0, "ghost")
+    def _play():
+        global menu
+        menu = "Game"
+        update_ui_elements()
+    def _play_level():
+        global puzzle
+        success, puzzle = load_code()
+        if success:
+            _play()
+    gui.add(ui.Popup({
+        "Play Current": (images["mover"], lambda: (play_sound("click"), _play())),
+        "Import Level Code": (images["cw generator"], lambda: (play_sound("click"), _play_level())),
+    }, font=gui.small_font), menu=menu)
 
 
 def quit_app(b):
@@ -996,33 +914,35 @@ def go_to_settings(b):
     menu = "Settings"
 
 
-play_button = ui.ImageButton(-160, 190, 120, 120, images["mover"], compose(lambda x: play_sound("click"), go_to_game),
-                             anchor="center-bottom")
-add_ui(play_button, ["Main Menu", "Play"], menu="Main Menu")
-quit_button = ui.ImageButton(160, 40, 120, 120, images["trash"], quit_app, anchor="center-bottom")
-add_ui(quit_button, ["Main Menu", "Quit"], menu="Main Menu")
-credits_button = ui.ImageButton(-160, 40, 120, 120, images["push"],
-                                compose(lambda x: play_sound("click"), go_to_credits), anchor="center-bottom")
-add_ui(credits_button, ["Main Menu", "Credits"], menu="Main Menu")
-settings_button = ui.ImageButton(160, 190, 120, 120, images["transmitter"],
-                                compose(lambda x: play_sound("click"), go_to_settings), anchor="center-bottom")
-add_ui(settings_button, ["Main Menu", "Settings"], menu="Main Menu")
+play_button = gui.add(ui.ImageButton(-160, 190, 120, 120, images["mover"],
+                                     compose(lambda x: play_sound("click"), go_to_game),
+                                     anchor="center-bottom", name="Play"), "Main Menu")
+quit_button = gui.add(ui.ImageButton(160, 40, 120, 120, images["trash"], quit_app,
+                                     anchor="center-bottom", name="Quit"), "Main Menu")
+credits_button = gui.add(ui.ImageButton(-160, 40, 120, 120, images["push"],
+                                        compose(lambda x: play_sound("click"), go_to_credits),
+                                        anchor="center-bottom", name="Credits"), "Main Menu")
+settings_button = gui.add(ui.ImageButton(160, 190, 120, 120, images["transmitter"],
+                                         compose(lambda x: play_sound("click"), go_to_settings),
+                                         anchor="center-bottom", name="Settings"), "Main Menu")
 
 #######################################
 
-add_ui(ui.Slider(
+gui.add(ui.Slider(
     50, 50, 500, 50,
     min_val=0, max_val=100, value=int(100),
     on_change=lambda v: amb.set_volume(v/100),
     font=font, label="Music Volume", label_width=160, value_width=60,
     fill_color=(40,)*3,
-), ["Settings Control", f"slider_volume"], menu="Settings")
+), "Settings")
 
-set_back_button = ui.ImageButton(30, 30, 70, 70, pygame.transform.rotate(images["mover"], 180), compose(lambda x: play_sound("click"), quit_game), anchor="right")
-add_ui(set_back_button, ["Settings", "Back"], menu="Settings")
+set_back_button = gui.add(ui.ImageButton(30, 30, 70, 70, pygame.transform.rotate(images["mover"], 180),
+                                         compose(lambda x: play_sound("click"), quit_game),
+                                         anchor="right", name="Back"), "Settings")
 
-cred_back_button = ui.ImageButton(30, 30, 70, 70, pygame.transform.rotate(images["mover"], 180), compose(lambda x: play_sound("click"), quit_game), anchor="right")
-add_ui(cred_back_button, ["Credits", "Back"], menu="Credits")
+cred_back_button = gui.add(ui.ImageButton(30, 30, 70, 70, pygame.transform.rotate(images["mover"], 180),
+                                          compose(lambda x: play_sound("click"), quit_game),
+                                          anchor="right", name="Back"), "Credits")
 
 def draw_text(x, y, direction, name, flags, text, outline=False, color=(255, 255, 255)):
     if flags.get("shadow"):
@@ -1286,17 +1206,21 @@ def draw_grid():
                 if isinstance(effect, list): effect = effect[0]
                 draw_cell(draw_x, draw_y, 0, f"effects/{effect}", flags={"x": x, "y": y})
 
+def is_json_serializable(value):
+    try:
+        json.dumps(value, allow_nan=False)
+        return True
+    except (TypeError, OverflowError):
+        return False
 
 def cell_to_data(cell, names):
-    v = deepcopy(cell.vars)
-    stored = cell.storing_raw
     return {
-        "n": names.index(cell.name),
+        "n": names[cell.name],
         "d": cell._direction,
         "p": cell.properties,
-        "v": v,
+        "v": {k: deepcopy(val) for k, val in cell.vars.items() if is_json_serializable(val)},
         "e": vars(cell.effects),
-        "s": cell_to_data(stored, names) if stored is not None and stored.name in names else None,
+        "s": cell_to_data(cell.storing_raw, names) if cell.storing_raw is not None and cell.storing_raw.name in names else None,
     }
 
 def cell_from_data(d, names):
@@ -1309,29 +1233,63 @@ def cell_from_data(d, names):
     return c
 
 
-def save_code():
-    names = list(celltypes.keys())
-    data = [[x + y * grid.width, cell_to_data(cell, names)]
-            for x, y, cell in grid
-            if cell and cell.name in names]
+def save_code(is_puzzle=False):
+    names = {name: i for i, name in enumerate(celltypes)}
+    data = []
+    for x, y, cell in grid:
+        if x == 0 or y == 0 or x == grid.width - 1 or y == grid.height - 1: continue
+        if cell is cells.EMPTY: continue
+        data.append([x + y * grid.width, cell_to_data(cell, names)])
     raw = json.dumps(data, separators=(",", ":")).encode("utf-8")
-    return "S2;" + base64.b64encode(zlib.compress(raw)).decode("utf-8")
+    final = "S2;EMPTY" if not data else ("S2;" + base64.b64encode(zlib.compress(raw, 9)).decode("utf-8"))
+    final += str(int(is_puzzle))
+    pyperclip.copy(final)
 
 
-def load_code(save_string):
-    names = list(celltypes.keys())
+def load_code():
+    global puzzle, adj_menu_name, win_screen
+    save_string = pyperclip.paste()
+    if not save_string or save_string[-1] not in "01": return False, False
+    save_string, puzzle = save_string[:-1], save_string[-1] == "1"
+    if save_string == "S2;EMPTY":
+        grid.clear()
+        return True, puzzle
+    names = list(celltypes)
     try:
         tag, payload = save_string.strip().split(";", 1)
         if tag != "S2":
-            return False
-        data = json.loads(zlib.decompress(base64.b64decode(payload)))
-        new = [(pos % grid.width, pos // grid.width, cell_from_data(d, names))
-               for pos, d in data if 0 <= pos < grid.width * grid.height]
+            return False, False
+        compressed = base64.b64decode(payload, validate=True)
+        raw = zlib.decompress(compressed)
+        data = json.loads(raw)
+        if not isinstance(data, list):
+            return False, False
+        new = []
+        for entry in data:
+            if not isinstance(entry, list) or len(entry) != 2:
+                return False, False
+            pos, d = entry
+            if not isinstance(pos, int) or not isinstance(d, dict):
+                return False, False
+            if not 0 <= pos < grid.width * grid.height:
+                continue
+            if not isinstance(d.get("n"), int) or not 0 <= d["n"] < len(names):
+                return False, False
+            new.append((pos % grid.width, pos // grid.width, cell_from_data(d, names)))
     except Exception:
-        return False
+        return False, False
+    grid.clear()
     for x, y, c in new:
         grid[x, y] = c
-    return True
+    grid.init_enemy_counts = grid.count_enemies()
+    win_screen = None
+    toggle_sim(sim_button)
+    if puzzle:
+        save_state_button.enabled = False
+        load_state_button.enabled = False
+        selected_cell["name"] = "eraser"
+        adj_menu_name = None
+    return True, puzzle
 
 
 def place_cell(x, y, direction, name, properties=None):
@@ -1396,16 +1354,15 @@ def do_camera():
 
 
 def tick():
-    global saved
+    global saved, win_screen
     if saved is None:
         saved = deepcopy(grid.grid)
     grid.update_cells()
-    for x in range(grid.width):
-        for y in (0, grid.height - 1) if 0 < x < grid.width - 1 else range(grid.height):
-            if grid[x, y].name != "ghost":
-                grid[x, y] = Cell(0, "ghost")
-    save_state_button.enabled = True
-    load_state_button.enabled = True
+    if puzzle and win_screen is None:
+        win_screen = grid.check_enemies()
+    if not puzzle:
+        save_state_button.enabled = True
+        load_state_button.enabled = True
     grid.ticks += 1
 
 
@@ -1469,9 +1426,8 @@ def update_ui_rotation(dt):
     ui_dir_t = min(1, ui_dir_t + dt / 0.1)
     ui_dir_shown = lerp_angle(ui_dir_from, ui_dir_to, ui_dir_t)
     angle = ui_dir_shown * -90
-    for element in GameUI.elements:
-        tag = getattr(element, "tag", None)
-        if tag and tag[0] in ("Category Button", "Subcategory Button", "Cell Button"):
+    for element in gui.elements("Game"):
+        if element.group in ("Category Button", "Subcategory Button", "Cell Button"):
             element.angle = angle
 
 
@@ -1491,11 +1447,11 @@ def cool_bg_thing():
 
     current_time = pygame.time.get_ticks()
     if current_time - last_spawn_time_of_coolbgthing >= 500:
-        coolbgthings.append([pygame.transform.scale_by(images[get_random_cell_name()], 2), -32, random.randint(0, screen.get_height())])
+        coolbgthings.append([pygame.transform.scale_by(images[get_random_cell_name()], 2), -32, random.random()])
         last_spawn_time_of_coolbgthing = current_time
 
     for j in coolbgthings:
-        screen.blit(j[0], (j[1], j[2] + math.sin(j[1] * 0.01) * 20))
+        screen.blit(j[0], (j[1], int(j[2]*screen.get_height()) + math.sin(j[1] * 0.01) * 20))
 
 def pick_cell(x, y):
     global selected_cell
@@ -1600,54 +1556,42 @@ while running:
                     camera_x = (world_m_x * cell_size // old_cell_size) - mouse_pos[0]
                     camera_y = (world_m_y * cell_size // old_cell_size) - mouse_pos[1]
             else:
-                if menu == "Game" and 0 <= mx < grid.width and 0 <= my < grid.height:
+                if menu == "Game" and 0 <= mx < grid.width and 0 <= my < grid.height and not puzzle:
                     if grid[mx, my] and cells.get_tag(grid[mx, my].name, "can_store"):
                         place_type = "store"
         if event.type == pygame.MOUSEBUTTONUP:
             if event.button not in (4, 5):
                 if menu == "Game":
-                    GameUI.click()
-                    AdjMenuUI.click()
-                elif menu == "Main Menu":
-                    MainMenuUI.click()
-                elif menu == "Settings":
-                    SettingsMenuUI.click()
-                elif menu == "Credits":
-                    CreditsMenuUI.click()
+                    gui.click("Game", "Adj", "Win Screen")
+                else:
+                    gui.click(menu)
     mouse_buttons = pygame.mouse.get_pressed()
     if menu == "Game" and adj_menu_name is None:
-        if mouse_buttons == (False,) * 3:
-            place_type = "place"
-        if mouse_buttons[0] and not GameUI.hover():
-            if holding_tool():
-                if selected_cell["name"] == "eraser":
-                    grid[mx, my] = None
-                elif selected_cell["name"] == "picker":
-                    if pick_cell(mx, my):
-                        place_type = "picked"
-            else:
+        if not puzzle:
+            if mouse_buttons == (False,) * 3:
+                place_type = "place"
+            if mouse_buttons[0] and not gui.hover("Game"):
+                if holding_tool():
+                    if selected_cell["name"] == "eraser":
+                        grid[mx, my] = None
+                    elif selected_cell["name"] == "picker":
+                        if pick_cell(mx, my):
+                            place_type = "picked"
+                else:
+                    if 0 <= mx < grid.width and 0 <= my < grid.height:
+                        if grid[mx, my] and cells.get_tag(grid[mx, my].name, "can_store") and place_type == "store":
+                            grid[mx, my].storing = Cell(selected_cell["direction"], selected_cell["name"], properties=adjustables.get(selected_cell["name"], {}))
+                        elif place_type == "place":
+                            place_cell(mx, my, selected_cell["direction"], selected_cell["name"],
+                                       properties=adjustables.get(selected_cell["name"], {}))
+            if mouse_buttons[2] and not gui.hover("Game"):
                 if 0 <= mx < grid.width and 0 <= my < grid.height:
-                    if grid[mx, my] and cells.get_tag(grid[mx, my].name, "can_store") and place_type == "store":
-                        grid[mx, my].storing = Cell(selected_cell["direction"], selected_cell["name"], properties=adjustables.get(selected_cell["name"], {}))
+                    if grid[mx, my] and cells.get_tag(grid[mx, my].name,
+                                                                  "can_store") and place_type == "store" and \
+                            grid[mx, my].storing is not None:
+                        grid[mx, my].storing = None
                     elif place_type == "place":
-                        place_cell(mx, my, selected_cell["direction"], selected_cell["name"],
-                                   properties=adjustables.get(selected_cell["name"], {}))
-                        for x in range(grid.width):
-                            for y in range(grid.height):
-                                if x == 0 or y == 0 or x == grid.width - 1 or y == grid.height - 1:
-                                    grid[x, y] = Cell(0, "ghost")
-        if mouse_buttons[2] and not GameUI.hover():
-            if 0 <= mx < grid.width and 0 <= my < grid.height:
-                if grid[mx, my] and cells.get_tag(grid[mx, my].name,
-                                                              "can_store") and place_type == "store" and \
-                        grid[mx, my].storing is not None:
-                    grid[mx, my].storing = None
-                elif place_type == "place":
-                    delete_cell(mx, my)
-                    for x in range(grid.width):
-                        for y in range(grid.height):
-                            if x == 0 or y == 0 or x == grid.width - 1 or y == grid.height - 1:
-                                grid[x, y] = Cell(0, "ghost")
+                        delete_cell(mx, my)
         cam_speed = 60 * dt * 5
         if key_buttons[pygame.K_w]:
             camera_y -= cam_speed
@@ -1657,10 +1601,6 @@ while running:
             camera_x += cam_speed
         if key_buttons[pygame.K_a]:
             camera_x -= cam_speed
-        if key_buttons[pygame.K_v]:
-            print(save_code())
-        if key_buttons[pygame.K_l]:
-            load_code(input("code>>"))
 
     screen.fill((0,) * 3)
     if menu == "Game":
@@ -1668,40 +1608,40 @@ while running:
         do_camera()
         draw_grid()
         draw_bright_areas()
-        draw_ghost_cell(mx, my, selected_cell["direction"], selected_cell["name"])
+        if not puzzle:
+            draw_ghost_cell(mx, my, selected_cell["direction"], selected_cell["name"])
         if adjustables.get(selected_cell["name"]) is not None:
             adj_button.enabled = True
         else:
             adj_button.enabled = False
         update_ui_rotation(dt)
-        GameUI.draw()
-        draw_infobox()
-        draw_cate_infobox()
-        draw_adjustable_menu()
         fps_txt = small_font.render("FPS: " + str(fps), True, (255,) * 3)
         screen.blit(fps_txt, (20, 0))
-        AdjMenuUI.draw()
         if adj_text_input:
             adj_text_input.update_animation(dt)
-        GameUI.update_animation(dt)
+        gui.update_animation(dt, "Game")
     if menu == "Main Menu":
         screen.fill((20,) * 3)
         cool_bg_thing()
-        MainMenuUI.draw()
         screen.blit(title_logo, ((SCREEN_WIDTH - title_logo.get_width()) // 2 + 20,
                                  40 + math.sin(pygame.time.get_ticks() / 500) * 10))
-        draw_main_infobox()
     if menu == "Settings":
         screen.fill((30,) * 3)
-        SettingsMenuUI.draw()
-        draw_settings_infobox()
     if menu == "Credits":
         screen.fill((30,) * 3)
         for i, line in enumerate(credits_text.splitlines()):
             line_txt = font.render(line, True, (255,) * 3)
             screen.blit(line_txt, (10, 10+i*font.get_height()))
-        CreditsMenuUI.draw()
-        draw_credits_infobox()
+    gui.draw(menu)
+    gui.draw_tooltip(menu)
+    if menu == "Game":
+        if adj_menu_name is not None:
+            draw_adjustable_menu()
+            gui.draw("Adj")
+        if puzzle and win_screen:
+            draw_win_screen()
+            gui.draw("Win Screen")
+            gui.draw_tooltip("Win Screen")
     pygame.display.flip()
     dt = clock.tick(120) / 1000
     fps = 1 / dt
