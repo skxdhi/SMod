@@ -1100,8 +1100,7 @@ class Grid:
                         break
                 elif cell.name == "loop diverger":
                     if side == 2:
-                        direction.rotate(1)
-                        direction.rotate(1)
+                        direction.rotate(2)
                     else:
                         break
                 elif cell.name == "coin diverger":
@@ -1225,7 +1224,7 @@ class Grid:
 
         sim_cx, sim_cy = cx, cy
         sim_dir = Vector(direction.x, direction.y)
-        sim_loops = flags["loops"]
+        sim_loops = -1
         path_coords = set()
 
         while True:
