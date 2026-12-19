@@ -44,7 +44,7 @@ gui = ui.UI(font, small_font)
 adj_overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
 adj_overlay.fill((80,) * 4)
 
-from loader import images, audio
+from loader import images, audio, play_sound
 import cells
 
 player_input = cells.player_input
@@ -259,7 +259,13 @@ celltypes = {
     "patron": {"desc": "Whenever a cell it is protecting takes damage, it redirects the hit to itself instead."},
     "selfdamager": {"desc": "Damages itself."},
     "loop diverger": {"desc": "Guess."},
-    #"betrayer": {"desc": "Whenever this cell takes damage, it redirects the hit to one of its neighbors instead."}
+    "betrayer": {"desc": "Whenever this cell takes damage, it redirects the hit to one of its neighbors instead."},
+    "googler": {"desc": "A Trash that googles text when it eats a cell; The text is adjustable."},
+    "thunder": {"desc": "Electrocutes the entire grid."},
+    "rod": {"desc": "Coppers the entire grid."},
+    "transmitter": {"desc": "When it gets an effect it gives adjacent cells the effect too."},
+    "global transmitter": {"desc": "When it gets an effect it gives the entire grid the effect too."},
+    "washer": {"desc": "Removes effects from neighboring cells."},
 }
 
 subcategories = {
@@ -298,7 +304,7 @@ subcategories = {
     "redirectors": ["redirector"],
     "freezers": ["freezer", "winter", "thawer", "summer"],
     "disablers": ["disabler", "ifier", "enabler"],
-    "electrocutors": ["electrocutor", "copper"],
+    "electrocutors": ["electrocutor", "thunder", "copper", "rod"],
     "gears": ["cw gear", "slow cw gear", "fast cw gear", "ccw gear",
               "slow ccw gear", "fast ccw gear", "180 gear", "gyro", "jam", "jelly"],
     "mirrors": ["mirror"],
@@ -312,7 +318,11 @@ subcategories = {
     "logic arrows": ["la source", "la arrow", "la blocker"],
     "omegas": ["omega", "omega trash"],
     "damagers": ["damager", "selfdamager"],
-    "protectors": ["protector", "selfprotector", "patron"],
+    "protectors": ["protector", "selfprotector", "patron", "betrayer"],
+    "transmitters": ["transmitter", "global transmitter"],
+    "washers": ["washer"],
+
+    "other cheats": ["googler"],
 
     "basic tools": ["eraser", "picker"],
 }
@@ -330,10 +340,11 @@ categories = {
                 subcategories["mirrors"], images["repulsor"]],
     "Destroyers": [subcategories["trashes"], subcategories["enemies"], subcategories["missiles"], subcategories["damagers"],  images["trash"]],
     "Divergers": [subcategories["divergers"], subcategories["forkers"], subcategories["spooners"], subcategories["coin divergers"], images["curve diverger"]],
-    "Effect Givers": [subcategories["freezers"], subcategories["disablers"], subcategories["electrocutors"], subcategories["protectors"], images["freezer"]],
+    "Effect Givers": [subcategories["freezers"], subcategories["disablers"], subcategories["electrocutors"], subcategories["protectors"], subcategories["transmitters"], subcategories["washers"], images["freezer"]],
     "Other": [subcategories["storing"], subcategories["brightness"], subcategories["coins"],
               subcategories["logic arrows"], subcategories["crashers"], subcategories["omegas"],
               subcategories["other"], images["void"]],
+    "Cheats": [subcategories["other cheats"], images["googler"]]
 }
 
 def holding_tool():
@@ -426,6 +437,13 @@ adjustables = {
     "component": [
         make_adj_element("String", "x=2", "Equation"),
     ],
+    "googler": [
+        make_adj_element("String", "Hello World!", "Text"),
+    ],
+    "thunder": [
+        make_adj_element("Integer", 2, "Numerator"),
+        make_adj_element("Natural", 1, "Denominator"),
+    ],
 }
 
 default_adjustables = dict(adjustables)
@@ -445,10 +463,6 @@ camera_x, camera_y = 0, 0
 
 current_category = None
 current_subcategory = None
-
-
-def play_sound(sound_name):
-    audio[sound_name].play()
 
 
 def select_cell(b, c):
@@ -1036,6 +1050,8 @@ after_draw_funcs = {
     "coin extractor": draw_value("Cost"),
     "walrus coin": draw_value("Value"),
     "component": draw_value("Equation"),
+    "googler": draw_value("Text"),
+    "thunder": draw_fraction("Numerator", "Denominator"),
 }
 
 
@@ -1199,8 +1215,6 @@ def draw_grid():
                 draw_text(draw_x, draw_y-0.325, 0, "coins", {"x": x, "y": y}, str(cell.vars["coins"]))
             if cell.vars.get("patron"):
                 draw_cell(draw_x, draw_y, 0, "effects/patroned", flags={"x": x, "y": y})
-            if cell.vars.get("betrayer"):
-                draw_cell(draw_x, draw_y, 0, "effects/betrayed", flags={"x": x, "y": y})
             for effect in vars(cell.effects):
                 if not getattr(cell.effects, effect): continue
                 if isinstance(effect, list): effect = effect[0]
@@ -1247,7 +1261,7 @@ def save_code(is_puzzle=False):
 
 
 def load_code():
-    global puzzle, adj_menu_name, win_screen
+    global puzzle, adj_menu_name, win_screen, sim_running
     save_string = pyperclip.paste()
     if not save_string or save_string[-1] not in "01": return False, False
     save_string, puzzle = save_string[:-1], save_string[-1] == "1"
@@ -1289,6 +1303,7 @@ def load_code():
         load_state_button.enabled = False
         selected_cell["name"] = "eraser"
         adj_menu_name = None
+        sim_running = False
     return True, puzzle
 
 
@@ -1318,7 +1333,6 @@ def reset_cells():
                 if effect not in perm_effects:
                     setattr(cell.effects, effect, False)
             cell.vars["patron"] = set()
-            cell.vars["betrayer"] = set()
 
             if cell.name[0:3] == "la ":
                 if not cell.vars.get("was_powered"): cell.vars["la_powered"] = False

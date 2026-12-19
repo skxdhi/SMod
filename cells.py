@@ -1,3 +1,4 @@
+import inspect
 import math
 import random
 import sys
@@ -7,15 +8,12 @@ from copy import deepcopy
 
 import utils
 from utils import raise_random_error
-from loader import audio, images
+from loader import play_sound
 import pygame
+import urllib.parse
+import webbrowser
 
 player_input = []
-
-sound_channels = {}
-def play_sound(sound_name):
-    if sound_channels.get(sound_name) and sound_channels[sound_name].get_busy(): return
-    sound_channels[sound_name] = audio[sound_name].play()
 
 
 present_names = set()
@@ -49,6 +47,7 @@ def run_queue(c):
 add_channel("postrotate")
 add_channel("postpush")
 add_channel("postpull")
+add_channel("effect")
 
 """
 cells without a chunk automatically get a chunk specifically for itself so that's why you might not see
@@ -82,6 +81,8 @@ chunks = {
     "nudger": ["missile"],
     "damager": ["selfdamager"],
     "patron": ["betrayer"],
+    "electrocutor": ["thunder"],
+    "copper": ["rod"],
 }
 
 
@@ -203,6 +204,7 @@ add_tag("isdestroyer", {
     "forker": forker_destroy,
     "spooner": spooner_destroy,
     "missile": basic_destroy,
+    "googler": basic_destroy,
 })
 
 add_tag("collectable", {
@@ -291,7 +293,27 @@ class EffectList:
         d = d or {}
         for var in ["frozen", "thawed", "enabled", "electrocuted", "coppered", "disabled", "protected"]:
             v = d.get(var, False)
-            setattr(self, var, list(v) if isinstance(v, (list, tuple)) else v)
+            setattr(self, var, list(v) if isinstance(v, tuple) else v)
+
+    def add(self, other):
+        for var, v in vars(other).items():
+            if v: setattr(self, var, list(v) if isinstance(v, (list, tuple)) else v)
+
+    def remove_same(self, other):
+        for var, v in vars(other).items():
+            if v: setattr(self, var, False)
+
+    def remove_different(self, other):
+        other_vars = vars(other)
+        for var in vars(self):
+            if not other_vars.get(var, False): setattr(self, var, False)
+
+    def set(self, other):
+        self.clear()
+        self.add(other)
+
+    def clear(self):
+        self.remove_same(self)
 
     def copy(self):
         return EffectList(vars(self))
@@ -547,6 +569,7 @@ subticks = [
     make_subtick("protector"),
     make_subtick("electrocutor"),
     make_subtick("copper"),
+    make_subtick("washer"),
     make_subtick("auto crash"),
     make_subtick("logic arrows", simul=True, groups=[["la source", "la arrow"], ["la blocker"]]),
     make_subtick("converter", directional=True),
@@ -830,21 +853,22 @@ class Grid:
         protected = cell.effects.protected
         return (not unbreakable) and (not protected)
 
-    def damage_cell(self, cell, dmg=1, side=None, vars=None):
+    def damage_cell(self, cell, dmg=1, attacker=EMPTY, side=None, vars=None):
         vars = vars or {}
         vars["patrons_passed"] = vars.get("patrons_passed", set())
         if not cell: return True
         if not self.can_damage(cell, side): return False
         if (patrons:=set(cell.vars.get("patron"))):
             patrons -= vars["patrons_passed"]
+            patrons.discard(attacker)
             if patrons:
                 patron = random.choice(tuple(patrons))
-                nvars = dict(vars)
-                nvars["patrons_passed"].add(patron)
-                return self.damage_cell(patron, dmg, side, vars=nvars)
-        if (betrayeds:=set(cell.vars.get("betrayer"))):
-            betrayed = random.choice(tuple(betrayeds))
-            return self.damage_cell(betrayed, dmg, side, vars=vars)
+                if (attpatrons:=attacker.vars.get("patron")) and patron in attpatrons:
+                    pass
+                else:
+                    nvars = dict(vars)
+                    nvars["patrons_passed"].add(patron)
+                    return self.damage_cell(patron, dmg, attacker, side, vars=nvars)
         can_anim = False
         cell_copy = cell.copy()
         if self[cell.x, cell.y] is cell:
@@ -859,20 +883,23 @@ class Grid:
         if cell:
             if side is not None and is_unbreakable(cell, "protect", side): return
             cell.effects.protected = True
+            self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name), side)
+            run_queue("effect")
 
     def patron_protect_cell(self, cell, patron, side=None):
-        if cell:
+        if cell and patron:
             if side is not None and is_unbreakable(cell, "protect", side): return
             cell.vars["patron"] = cell.vars.get("patron", set())
             if patron in cell.vars["patron"]: return
             cell.vars["patron"].add(patron)
+            self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name), patron, side)
+            run_queue("effect")
 
     def betray_protect_cell(self, target, betrayer, side=None):
         if target and betrayer:
-            if side is not None and is_unbreakable(target, "protect", side): return
-            betrayer.vars["betrayer"] = betrayer.vars.get("betrayer", set())
-            if target in betrayer.vars["betrayer"]: return
-            betrayer.vars["betrayer"].add(target)
+            self.patron_protect_cell(betrayer, target, (side+2)%4 if side is not None else None)
+            self.do_effect_spreader(target.x, target.y, target, getattr(self, inspect.currentframe().f_code.co_name), betrayer, side)
+            run_queue("effect")
 
     def la_power_cell(self, cell, side=None):
         if cell:
@@ -880,6 +907,8 @@ class Grid:
             if cell.name[0:3] != "la ": return
             cell.vars["la_powered"] = True
             cell.vars["was_powered"] = True
+            self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name), side)
+            run_queue("effect")
 
     def la_unpower_cell(self, cell, side=None):
         if cell:
@@ -887,30 +916,40 @@ class Grid:
             if cell.name[0:3] != "la ": return
             cell.vars["la_powered"] = False
             cell.vars["was_powered"] = False
+            self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name), side)
+            run_queue("effect")
 
     def electrocute_cell(self, cell, amount, side=None):
         if cell:
             if side is not None and is_unbreakable(cell, "electrocute", side): return
             if cell.effects.coppered: return
             cell.effects.electrocuted = [True, amount]
+            self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name), amount, side)
+            run_queue("effect")
 
     def copper_cell(self, cell, side=None):
         if cell:
             if side is not None and is_unbreakable(cell, "copper", side): return
             cell.effects.coppered = True
             cell.effects.electrocuted = False
+            self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name), side)
+            run_queue("effect")
 
     def freeze_cell(self, cell, side=None):
         if cell:
             if side is not None and is_unbreakable(cell, "freeze", side): return
             if cell.effects.thawed: return
             cell.effects.frozen = True
+            self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name), side)
+            run_queue("effect")
 
     def thaw_cell(self, cell, side=None):
         if cell:
             if side is not None and is_unbreakable(cell, "thaw", side): return
             cell.effects.thawed = True
             cell.effects.frozen = False
+            self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name), side)
+            run_queue("effect")
 
     def rotate_cell(self, cell, amt, side=None):
         if amt == 0: return
@@ -978,6 +1017,8 @@ class Grid:
         )
         new_cell.storing = cell.copy()
         cell.set(new_cell)
+        self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name))
+        run_queue("effect")
 
     def ify_cell(self, cell, ify):
         if not cell: return
@@ -995,6 +1036,8 @@ class Grid:
         ify.vars["ify"] = cell
 
         cell.set(ify)
+        self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name))
+        run_queue("effect")
 
     def enable_cell(self, cell):
         if not cell: return
@@ -1005,6 +1048,15 @@ class Grid:
             cell.vars["ify"].oldy = cell.oldy
             cell.set(cell.vars["ify"])
         cell.effects.enabled = True
+        self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name))
+        run_queue("effect")
+
+    def wash_cell(self, cell, side=None):
+        if cell:
+            if is_unbreakable(cell, "wash", side): return
+            cell.effects.clear()
+            self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name), side)
+            run_queue("effect")
 
     def delete_cell(self, cell, tx=None, ty=None):
         if tx is not None and ty is not None and self[cell.x, cell.y] is cell:
@@ -1411,7 +1463,7 @@ class Grid:
                 self.push_cell(nx, ny, direction, {"replacecell": old_storing})
             flags["break"] = True
 
-        if cell.name in ["trash", "jump trash", "attack trash", "bulk trash"]:
+        if cell.name in ["trash", "jump trash", "attack trash", "bulk trash", "googler"]:
             if lastpos is not None:
                 self.eat_cell(*lastpos, x, y)
                 self[*lastpos] = None
@@ -1430,6 +1482,8 @@ class Grid:
                 success = False
             else:
                 flags["break"] = True
+            if cell.name == "googler":
+                webbrowser.open(f"https://google.com/search?q={urllib.parse.quote_plus(cell.properties['Text'])}")
             play_sound("destroy")
         elif cell.name == "squish trash":
             v = deepcopy(flags)
@@ -1506,7 +1560,7 @@ class Grid:
             if can_collide:
                 if cell.name != "weak enemy":
                     if lastpos is not None:
-                        self.damage_cell(self[*lastpos], side=(side+2)%4)
+                        self.damage_cell(self[*lastpos], side=(side+2)%4, attacker=cell)
                     else:
                         flags["replacecell"] = None
                 if cell.name == "bulk enemy":
@@ -1521,9 +1575,9 @@ class Grid:
             v["ignore_first"] = True
             other = self[*lastpos] if lastpos is not None else flags["replacecell"]
             if not self.push_cell(x, y, direction, v) and self.can_damage(other) and self.can_damage(self[x, y]):
-                self.damage_cell(self[x, y])
+                self.damage_cell(cell)
                 if lastpos is not None:
-                    self.damage_cell(self[*lastpos])
+                    self.damage_cell(self[*lastpos], attacker=cell)
                 else:
                     flags["replacecell"] = None
                 flags["break"] = True
@@ -1821,7 +1875,7 @@ class Grid:
             target = nvars["end_raw"]
             if (not ok and self.can_damage(cell, to_side(cell.direction, cell.direction)) and
                     target and self.can_damage(target, to_side(target.direction, cell.direction))):
-                self.damage_cell(target, side=to_side(target.direction, cell.direction))
+                self.damage_cell(target, side=to_side(target.direction, cell.direction), attacker=cell)
                 self.damage_cell(cell, side=to_side(cell.direction, cell.direction))
 
     def DoMover(self, x, y, cell):
@@ -1914,7 +1968,7 @@ class Grid:
         elif cell.name == "purple mover":
             ok = self.push_cell(x, y, to_vec(cell.direction))
             if not ok:
-                self.damage_cell(self[x, y])
+                self.damage_cell(cell)
         elif cell.name == "crash mover":
             ok = self.push_cell(x, y, to_vec(cell.direction))
             if not ok: crash()
@@ -1973,7 +2027,7 @@ class Grid:
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
             for k, (i, j, c) in neighbor_func(x, y).items():
                 if not c: continue
-                self.damage_cell(c, side=to_side(c.direction, k))
+                self.damage_cell(c, side=to_side(c.direction, k), attacker=cell)
         if cell.name == "selfdamager":
             self.damage_cell(cell)
 
@@ -2251,12 +2305,18 @@ class Grid:
             for k, (i, j, c) in neighbor_func(x, y).items():
                 self.electrocute_cell(c, cell.properties["Numerator"] / cell.properties["Denominator"],
                                       to_side(c.direction, k))
+        elif cell.name == "thunder":
+            for nx, ny, ncell in self:
+                self.electrocute_cell(ncell, cell.properties["Numerator"] / cell.properties["Denominator"])
 
     def DoCopper(self, x, y, cell):
         if cell.name == "copper":
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
             for k, (i, j, c) in neighbor_func(x, y).items():
                 self.copper_cell(c, to_side(c.direction, k))
+        elif cell.name == "rod":
+            for nx, ny, ncell in self:
+                self.copper_cell(ncell)
 
     def DoDisabler(self, x, y, cell):
         if cell.name == "disabler":
@@ -2273,6 +2333,12 @@ class Grid:
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
             for k, (i, j, c) in neighbor_func(x, y).items():
                 self.enable_cell(c)
+
+    def DoWasher(self, x, y, cell):
+        if cell.name == "washer":
+            neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
+            for k, (i, j, c) in neighbor_func(x, y).items():
+                self.wash_cell(c, to_side(c.direction, k))
 
     def DoLogicArrows(self, x, y, cell):
         if cell.name == "la source":
@@ -2328,6 +2394,35 @@ class Grid:
             rotation *= 1.5
         self.do_basic_gear(x, y, rotation)
 
+    def DoTransmitter(self, x, y, cell, func, inputs):
+        seen = cell.vars.get("_tx")
+        if not seen or seen[0] != self.ticks:
+            seen = (self.ticks, set())
+            cell.vars["_tx"] = seen
+        if func.__name__ in seen[1]:
+            return
+        seen[1].add(func.__name__)
+        neighbors = self.get_neighbors(x, y)
+        for i, (_, _, c) in neighbors.items():
+            if not c: continue
+            queue_task("effect", lambda c=c: func(c, *inputs))
+
+    def DoGlobalTransmitter(self, x, y, cell, func, inputs):
+        seen = cell.vars.get("_tx")
+        if not seen or seen[0] != self.ticks:
+            seen = (self.ticks, set())
+            cell.vars["_tx"] = seen
+        if func.__name__ in seen[1]:
+            return
+        seen[1].add(func.__name__)
+        for _, _, c in grid:
+            queue_task("effect", lambda c=c: func(c, *inputs))
+
+    def do_effect_spreader(self, x, y, cell, func, *inputs):
+        if cell.name == "transmitter":
+            self.DoTransmitter(x, y, cell, func, inputs)
+        if cell.name == "global transmitter":
+            self.DoGlobalTransmitter(x, y, cell, func, inputs)
 
 def _sig(v):
     if isinstance(v, Cell):

@@ -47,4 +47,9 @@ def load_assets():
 
 images, audio = load_assets()
 
+sound_channels = {}
+def play_sound(sound_name):
+    if sound_channels.get(sound_name) and sound_channels[sound_name].get_busy(): return
+    sound_channels[sound_name] = audio[sound_name].play()
+
 print("You found the easter egg")
