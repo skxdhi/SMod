@@ -259,7 +259,7 @@ celltypes = {
     "patron": {"desc": "Whenever a cell it is protecting takes damage, it redirects the hit to itself instead."},
     "selfdamager": {"desc": "Damages itself."},
     "loop diverger": {"desc": "Guess."},
-    #"betrayer": {"desc": "Whenever this cell takes damage, it redirects the hit to one of its neighbors instead."}
+    "betrayer": {"desc": "Whenever this cell takes damage, it redirects the hit to one of its neighbors instead."}
 }
 
 subcategories = {
@@ -312,7 +312,7 @@ subcategories = {
     "logic arrows": ["la source", "la arrow", "la blocker"],
     "omegas": ["omega", "omega trash"],
     "damagers": ["damager", "selfdamager"],
-    "protectors": ["protector", "selfprotector", "patron"],
+    "protectors": ["protector", "selfprotector", "patron","betrayer"],
 
     "basic tools": ["eraser", "picker"],
 }
