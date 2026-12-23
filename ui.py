@@ -42,17 +42,23 @@ class UI:
             for element in self.elements(menu):
                 element.draw()
 
+    def _top_first(self, menu):
+        elements = list(reversed(self.elements(menu)))
+        return [e for e in elements if getattr(e, "on_top", False)] + [e for e in elements if not getattr(e, "on_top", False)]
+
     def click(self, *menus):
-        for menu in menus:
+        for menu in reversed(menus):
             if menu in self.disabled: continue
-            for element in list(self.elements(menu)):
-                if getattr(element, "hover", None) and element.hover() and getattr(element, "click", None):
-                    element.click()
+            for element in self._top_first(menu):
+                if getattr(element, "hover", None) and element.hover():
+                    if getattr(element, "click", None):
+                        element.click()
+                    return
 
     def hover(self, *menus):
-        for menu in menus:
+        for menu in reversed(menus):
             if menu in self.disabled: continue
-            for element in self.elements(menu):
+            for element in self._top_first(menu):
                 if getattr(element, "hover", None) and element.hover():
                     return element
         return None
@@ -445,7 +451,6 @@ class Slider(ButtonTemplate):
 
 
 class ColorSwatch(ButtonTemplate):
-    """A square that shows a colour. get_color is a function returning an (r, g, b) tuple."""
     def __init__(self, x, y, width, height, get_color, anchor="top-left", enabled=True, anim_start_pos=None,
                  border_color=(50, 50, 50), name="", desc="", group=""):
         super().__init__(x, y, width, height, lambda b: None, anchor, enabled, anim_start_pos, name, desc, group)
@@ -463,6 +468,123 @@ class ColorSwatch(ButtonTemplate):
         r, g, b = (max(0, min(255, int(c))) for c in self.get_color()[:3])
         pygame.draw.rect(screen, (r, g, b), rect)
         pygame.draw.rect(screen, self.border_color, rect, width=3)
+
+
+class Dropdown(ButtonTemplate):
+    def __init__(self, x, y, width, height, options, font, value=None, on_change=None,
+                 anchor="top-left", enabled=True, anim_start_pos=None, icon_size=None,
+                 text_color=(255, 255, 255), bg_color=(40, 40, 40), hover_bg_color=(70, 70, 70),
+                 selected_bg_color=(55, 55, 80), border_color=(100, 100, 100), active_border=(100, 100, 100),
+                 name="", desc="", group=""):
+        super().__init__(x, y, width, height, lambda b: None, anchor, enabled, anim_start_pos, name, desc, group)
+        self.font = font
+        self.on_change = on_change
+        self.names = list(options)
+        self.icon_size = int(icon_size or max(1, height - 12))
+        self.icons = {n: pygame.transform.scale(i, (self.icon_size, self.icon_size))
+                      for n, i in options.items() if i is not None}
+        self.value = value if value in options else (self.names[0] if self.names else None)
+        self.text_color = text_color
+        self.bg_color = bg_color
+        self.hover_bg_color = hover_bg_color
+        self.selected_bg_color = selected_bg_color
+        self.border_color = border_color
+        self.active_border = active_border
+        self.open = False
+        self._was_pressed = False
+
+    @property
+    def on_top(self):
+        return self.open
+
+    def box_rect(self):
+        return pygame.Rect(int(self.x), int(self.y), int(self.width), int(self.height))
+
+    def list_rect(self):
+        screen = pygame.display.get_surface()
+        sh = screen.get_height() if screen else 600
+        h = int(self.height) * len(self.names)
+        top = int(self.y + self.height)
+        if top + h > sh and self.y - h >= 0:
+            top = int(self.y - h)
+        return pygame.Rect(int(self.x), top, int(self.width), h)
+
+    def set_value(self, v, notify=False):
+        if v not in self.names:
+            return
+        changed = v != self.value
+        self.value = v
+        if changed and notify and self.on_change:
+            self.on_change(v)
+
+    def hover(self):
+        if not self.enabled:
+            return False
+        mouse = pygame.mouse.get_pos()
+        if self.box_rect().collidepoint(mouse):
+            return True
+        return self.open and self.list_rect().collidepoint(mouse)
+
+    def click(self):
+        if not self.enabled:
+            return
+        mouse = pygame.mouse.get_pos()
+        if self.open and self.list_rect().collidepoint(mouse):
+            index = (mouse[1] - self.list_rect().top) // int(self.height)
+            if 0 <= index < len(self.names):
+                self.set_value(self.names[index], notify=True)
+            self.open = False
+        elif self.box_rect().collidepoint(mouse):
+            self.open = not self.open
+        else:
+            self.open = False
+
+    def _draw_row(self, screen, rect, option, bg=None):
+        if bg is not None:
+            pygame.draw.rect(screen, bg, rect)
+        left = rect.x + 8
+        if option in self.icons:
+            screen.blit(self.icons[option], (left, rect.y + (rect.height - self.icon_size) // 2))
+            left += self.icon_size + 8
+        text = self.font.render(str(option), True, self.text_color)
+        screen.blit(text, (left, rect.y + (rect.height - text.get_height()) // 2))
+
+    def draw(self):
+        if not self.enabled:
+            return
+        pressed = pygame.mouse.get_pressed()[0]
+        if self.open and pressed and not self._was_pressed and not self.hover():
+            self.open = False
+        self._was_pressed = pressed
+
+        screen = pygame.display.get_surface()
+        box = self.box_rect()
+        pygame.draw.rect(screen, self.hover_bg_color if self.hover() and not self.open else self.bg_color, box,
+                         border_radius=4)
+        pygame.draw.rect(screen, self.active_border if self.open else self.border_color, box, width=2,
+                         border_radius=4)
+        if self.value is not None:
+            self._draw_row(screen, box, self.value)
+        cx, cy = box.right - 20, box.centery
+        points = [(cx - 6, cy + 3), (cx + 6, cy + 3), (cx, cy - 4)] if self.open else \
+                 [(cx - 6, cy - 3), (cx + 6, cy - 3), (cx, cy + 4)]
+        pygame.draw.polygon(screen, self.text_color, points)
+
+        if self.open:
+            lst = self.list_rect()
+            pygame.draw.rect(screen, self.bg_color, lst)
+            mouse = pygame.mouse.get_pos()
+            for i, option in enumerate(self.names):
+                row = pygame.Rect(lst.x, lst.y + i * int(self.height), lst.width, int(self.height))
+                if row.collidepoint(mouse):
+                    bg = self.hover_bg_color
+                elif option == self.value:
+                    bg = self.selected_bg_color
+                else:
+                    bg = None
+                self._draw_row(screen, row, option, bg)
+            pygame.draw.rect(screen, self.active_border, lst, width=2)
+
 
 class Popup:
     def __init__(self, options, font, x=None, y=None):

@@ -76,6 +76,8 @@ last_spawn_time_of_coolbgthing = 0
 puzzle = False
 win_screen = None
 
+images["hydrate"] = images["hydrater"]
+images["armor"] = images["armorer"]
 celltypes = {
     "mover": {"desc": "Moves one space per tick in the direction it is pointing, pushing the cells in its way."},
     "push": {"desc": "Does absolutely nothing, but cells can still interact with it."},
@@ -254,10 +256,10 @@ celltypes = {
     "component": {"desc": "A Resistance but lets cells through if the force being applied to it satisfies a certain equation (e.x. \"x=4\" acts like a Resistance with a mass of 4)."},
     "damager": {"desc": "Damages neighboring cells."},
     "protector": {"desc": "Prevents neighboring cells and itself from taking damage."},
-    "selfprotector": {"desc": "Prevents itself from taking damage."},
+    "miniprotector": {"desc": "Prevents itself from taking damage."},
     "missile": {"desc": "A moving Enemy, whenever it hits a cell it collides like an Enemy."},
     "patron": {"desc": "Whenever a cell it is protecting takes damage, it redirects the hit to itself instead."},
-    "selfdamager": {"desc": "Damages itself."},
+    "minidamager": {"desc": "Damages itself."},
     "loop diverger": {"desc": "Guess."},
     "betrayer": {"desc": "Whenever this cell takes damage, it redirects the hit to one of its neighbors instead."},
     "googler": {"desc": "A Trash that googles text when it eats a cell; The text is adjustable."},
@@ -266,12 +268,27 @@ celltypes = {
     "transmitter": {"desc": "When it gets an effect it gives adjacent cells the effect too."},
     "global transmitter": {"desc": "When it gets an effect it gives the entire grid the effect too."},
     "washer": {"desc": "Removes effects from neighboring cells."},
+    "dryer": {"desc": "Prevents adjacent cells from being washed."},
+    "miniwasher": {"desc": "Removes effects from itself."},
+    "monowasher": {"desc": "Removes effects from the cell its pointing at, ignores divergers."},
+    "minidryer": {"desc": "Prevents itself from being washed."},
+    "monodryer": {"desc": "Prevents itself and the cell its pointing at from being washed, ignores divergers."},
+    "armorer": {"desc": "Protects neighboring cells indefinitely until the effect is removed."},
+    "hydrater": {"desc": "Prevents neighboring cells from getting effects indefinitely until the effect is removed."},
+    "monoprotector": {"desc": "Prevents itself and the cell its pointing at from being damaged, ignores divergers."},
+    "regdun": {"desc": "A Mover that can only move if there is a cell in front of it."},
+    "monodamager": {"desc": "Damages the cell its pointing at, ignores divergers."},
+
+    "hydrate": {"desc": "Enable or Disable Hydrated effect."},
+    "armor": {"desc": "Enable or Disable Armored effect"},
 }
+
+print(f"Cell Count: {len(celltypes)}")
 
 subcategories = {
     "movers": ["mover", "slow mover", "fast mover", "super mover", "helix", "skidhi 90", "leaper", "hydra", "player mover", "purple mover", "bird", "bee", "crash mover", "advancer"],
     "players": ["player", "player mover", "anti player", "pull player"],
-    "nudgers": ["nudger"],
+    "nudgers": ["nudger", "regdun"],
     "other movers": ["inertia", "rotatable inertia"],
     "crushers": ["crusher"],
     "pullers": ["puller", "slow puller", "fast puller", "super puller", "leaper puller", "crash puller", "advancer"],
@@ -280,8 +297,8 @@ subcategories = {
                   "three directional", "random push", "arrow"],
     "other pushables": ["helix", "lichen", "crash"],
     "coins": ["coin", "coin extractor", "super coin extractor", "coin diverger", "anti coin", "adjustable coin", "walrus coin", "chocolate coin"],
-    "weights": ["weight", "anti weight", "bias", "gold", "lead", "nano weight", "anti nano weight"
-                , "resistance", "adjustable resistance", "conductance", "adjustable conductance", "component", "bread", "adjustable weight", "a weight"],
+    "weights": [["weight", "anti weight", "adjustable weight", "bias"], ["gold", "lead", "nano weight", "anti nano weight"],
+                ["resistance", "adjustable resistance", "conductance", "adjustable conductance"], "component", "bread", "a weight"],
     "rotators": ["cw 90 rotator", "cw 45 rotator", "cw 135 rotator", "ccw 90 rotator", "ccw 45 rotator",
                  "ccw 135 rotator", "random 90 rotator", "random 45 rotator", "random 135 rotator",
                  "180 rotator"],
@@ -297,7 +314,7 @@ subcategories = {
     "enemies": ["enemy", "weak enemy", "strong enemy", "balanced enemy", "squish enemy", "bulk enemy", "bread"],
     "missiles": ["missile"],
     "divergers": ["curve diverger", "acute curve diverger", "obtuse curve diverger", "bicurve diverger",
-                  "straight diverger", "bistraight diverger", "diode diverger","loop diverger"],
+                  "straight diverger", "bistraight diverger", "diode diverger", "loop diverger"],
     "forkers": ["forker"],
     "spooners": ["spooner"],
     "coin divergers": ["coin diverger"],
@@ -305,8 +322,8 @@ subcategories = {
     "freezers": ["freezer", "winter", "thawer", "summer"],
     "disablers": ["disabler", "ifier", "enabler"],
     "electrocutors": ["electrocutor", "thunder", "copper", "rod"],
-    "gears": ["cw gear", "slow cw gear", "fast cw gear", "ccw gear",
-              "slow ccw gear", "fast ccw gear", "180 gear", "gyro", "jam", "jelly"],
+    "gears": [["cw gear", "slow cw gear", "fast cw gear"], ["ccw gear",
+              "slow ccw gear", "fast ccw gear"], ["180 gear"], "gyro", "jam", "jelly"],
     "mirrors": ["mirror"],
     "storing": ["storage", "self", "meta", "void", "metageneratable", "ifier"],
     "repulsors": ["repulsor"],
@@ -317,18 +334,19 @@ subcategories = {
     "converters": ["converter"],
     "logic arrows": ["la source", "la arrow", "la blocker"],
     "omegas": ["omega", "omega trash"],
-    "damagers": ["damager", "selfdamager"],
-    "protectors": ["protector", "selfprotector", "patron", "betrayer"],
+    "damagers": ["damager", "monodamager", "minidamager"],
+    "protectors": [["protector", "monoprotector", "miniprotector", "armorer"], ["patron", "betrayer"]],
     "transmitters": ["transmitter", "global transmitter"],
-    "washers": ["washer"],
+    "washers": [["washer", "monowasher", "miniwasher", "hydrater"], ["dryer", "monodryer", "minidryer"]],
 
     "other cheats": ["googler"],
 
     "basic tools": ["eraser", "picker"],
+    "effect tools": ["hydrate", "armor"],
 }
 
 categories = {
-    "Tools": [subcategories["basic tools"], images["eraser"]],
+    "Tools": [subcategories["basic tools"], subcategories["effect tools"], images["eraser"]],
     "Base": [subcategories["pushables"], subcategories["weights"], subcategories["walls"], subcategories["other pushables"], images["push"]],
     "Movers": [subcategories["movers"], subcategories["pullers"], subcategories["drillers"], subcategories["crushers"], subcategories["nudgers"], subcategories["players"], subcategories["missiles"], subcategories["other movers"], images["mover"]],
     "Recreation": [subcategories["generators"], subcategories["super generators"], subcategories["converters"], subcategories["generatables"],
@@ -354,8 +372,11 @@ def holding_tool():
             return True
     return False
 
-def make_adj_element(type, current_val, name=None):
-    return {"name": name or type, "type": type, "current_val": current_val}
+def make_adj_element(type, current_val, name=None, options=None):
+    elem = {"name": name or type, "type": type, "current_val": current_val}
+    if options is not None:
+        elem["options"] = options
+    return elem
 
 
 adjustables = {
@@ -367,6 +388,7 @@ adjustables = {
         make_adj_element("String", ""),
         make_adj_element("Boolean", True),
         make_adj_element("Color", (255, 255, 255)),
+        make_adj_element("Option", "mover", options={"mover": "mover", "nudger": "nudger", "generator": "generator"}),
     ],
     "texter": [
         make_adj_element("String", "", "Text"),
@@ -444,6 +466,12 @@ adjustables = {
         make_adj_element("Integer", 2, "Numerator"),
         make_adj_element("Natural", 1, "Denominator"),
     ],
+    "hydrate": [
+        make_adj_element("Option", "Enable", "Options", options={"Enable":"hydrater", "Disable":"washer"}),
+    ],
+    "armor": [
+        make_adj_element("Option", "Enable", "Options", options={"Enable": "armorer", "Disable": "washer"}),
+    ],
 }
 
 default_adjustables = dict(adjustables)
@@ -509,7 +537,7 @@ def update_subcategory_buttons():
         cat_data = categories[current_category]
         subcat_list = cat_data[:-1]
         for j, subcat in enumerate(subcat_list):
-            subcat_icon = images[subcat[0]]
+            subcat_icon = images[subcat[0]] if not isinstance(subcat[0], (list, tuple)) else images[subcat[0][0]]
             subcat_name = None
             for s_name, s_val in subcategories.items():
                 if s_val == subcat:
@@ -528,11 +556,23 @@ def update_cell_buttons():
     if puzzle: return
     if current_subcategory and current_subcategory in subcategories:
         cell_list = subcategories[current_subcategory]
-        for k, cell_name in enumerate(cell_list):
-            gui.add(ui.ImageButton(k * 70 + 20, 160, 60, 60, images[cell_name],
-                                   lambda b, cn=cell_name: select_cell(b, cn), anchor="bottom-left",
-                                   anim_start_pos=(0, 70), name=format_text(cell_name),
-                                   desc=celltypes.get(cell_name, {}).get("desc", ""), group="Cell Button"), "Game")
+        y = 160
+        x = 20
+        for k, c in enumerate(cell_list):
+            if isinstance(c, (list, tuple)):
+                for l, cn in enumerate(c):
+                    gui.add(ui.ImageButton(l * 70 + 20, y, 60, 60, images[cn],
+                                           lambda b, cn=cn: select_cell(b, cn), anchor="bottom-left",
+                                           anim_start_pos=(0, 70), name=format_text(cn),
+                                           desc=celltypes.get(cn, {}).get("desc", ""), group="Cell Button"), "Game")
+                y += 70
+                x = 20
+            else:
+                gui.add(ui.ImageButton(x, y, 60, 60, images[c],
+                                       lambda b, c=c: select_cell(b, c), anchor="bottom-left",
+                                       anim_start_pos=(0, 70), name=format_text(c),
+                                       desc=celltypes.get(c, {}).get("desc", ""), group="Cell Button"), "Game")
+                x += 70
 
 
 def format_text(text: str):
@@ -741,6 +781,21 @@ def rebuild_adj_menu():
 
         gui.add(bool_button, "Adj")
 
+    if t == "Option":
+        def option_icon(icon):
+            return images[icon] if isinstance(icon, str) else icon
+
+        def option_setter(v):
+            sel["current_val"] = v
+
+        dropdown = ui.Dropdown(
+            input_x, ctrl_y, input_w, input_h,
+            {name: option_icon(icon) for name, icon in sel.get("options", {}).items()},
+            font, value=sel["current_val"], on_change=option_setter, group="Adj Control",
+        )
+        sel["current_val"] = dropdown.value
+        gui.add(dropdown, "Adj")
+
     if t == "Color":
         slider_w, slider_h, gap = 150, 36, 12
         channels = (("R", (200, 60, 60)), ("G", (60, 180, 60)), ("B", (70, 110, 220)))
@@ -811,6 +866,9 @@ def draw_win_screen():
 
     if win_screen == "win":
         title = very_big_font.render("You Win!", True, (0, 255, 0))
+        screen.blit(title, (screen.get_width()/2 - title.get_width()/2, 100))
+    if win_screen == "lose":
+        title = very_big_font.render("You Lose...", True, (255, 0, 0))
         screen.blit(title, (screen.get_width()/2 - title.get_width()/2, 100))
 
 
@@ -1213,8 +1271,6 @@ def draw_grid():
             if cell.vars["coins"] != 0:
                 draw_cell(draw_x, draw_y, 0, "coins", flags={"x": x, "y": y})
                 draw_text(draw_x, draw_y-0.325, 0, "coins", {"x": x, "y": y}, str(cell.vars["coins"]))
-            if cell.vars.get("patron"):
-                draw_cell(draw_x, draw_y, 0, "effects/patroned", flags={"x": x, "y": y})
             for effect in vars(cell.effects):
                 if not getattr(cell.effects, effect): continue
                 if isinstance(effect, list): effect = effect[0]
@@ -1292,18 +1348,18 @@ def load_code():
             new.append((pos % grid.width, pos // grid.width, cell_from_data(d, names)))
     except Exception:
         return False, False
+    save_state(save_state_button)
     grid.clear()
     for x, y, c in new:
         grid[x, y] = c
     grid.init_enemy_counts = grid.count_enemies()
     win_screen = None
-    toggle_sim(sim_button)
+    if sim_running: toggle_sim(sim_button)
     if puzzle:
         save_state_button.enabled = False
         load_state_button.enabled = False
         selected_cell["name"] = "eraser"
         adj_menu_name = None
-        sim_running = False
     return True, puzzle
 
 
@@ -1319,7 +1375,10 @@ def delete_cell(x, y):
 
 def reset_cells():
     grid.eaten = []
-    perm_effects = []
+    perm_effects = [
+        "armored",
+        "hydrated",
+    ]
     for x, y, cell in grid:
         if cell:
             cell.oldx, cell.oldy = x, y
@@ -1332,7 +1391,6 @@ def reset_cells():
             for effect in vars(cell.effects):
                 if effect not in perm_effects:
                     setattr(cell.effects, effect, False)
-            cell.vars["patron"] = set()
 
             if cell.name[0:3] == "la ":
                 if not cell.vars.get("was_powered"): cell.vars["la_powered"] = False
@@ -1451,7 +1509,7 @@ def cool_bg_thing():
     i = 0
     while i < len(coolbgthings):
         name, x, y = coolbgthings[i]
-        x += 1
+        x += dt*120
         coolbgthings[i][1] = x
 
         if x >= screen.get_width():
@@ -1505,6 +1563,9 @@ while running:
         player_input.append("right")
     mouse_pos = pygame.mouse.get_pos()
     mx, my = int((mouse_pos[0] + camera_x) // cell_size), int((mouse_pos[1] + camera_y) // cell_size)
+    if win_screen:
+        stepping = False
+        sim_running = False
     lerp_time = min(lerp_time + dt/update_delay, 1)
     if lerp_time >= 1 and menu == "Game" and (stepping or sim_running):
         lerp_time = 0
@@ -1591,6 +1652,18 @@ while running:
                     elif selected_cell["name"] == "picker":
                         if pick_cell(mx, my):
                             place_type = "picked"
+                    elif selected_cell["name"] == "hydrate":
+                        if 0 <= mx < grid.width and 0 <= my < grid.height:
+                            if adjustables[selected_cell["name"]][0]["current_val"] == "Enable":
+                                grid.hydrate_cell(grid[mx, my], super=True)
+                            else:
+                                grid[mx, my].effects.hydrated = False
+                    elif selected_cell["name"] == "armor":
+                        if 0 <= mx < grid.width and 0 <= my < grid.height:
+                            if adjustables[selected_cell["name"]][0]["current_val"] == "Enable":
+                                grid.armor_cell(grid[mx, my], super=True)
+                            else:
+                                grid[mx, my].effects.armored = False
                 else:
                     if 0 <= mx < grid.width and 0 <= my < grid.height:
                         if grid[mx, my] and cells.get_tag(grid[mx, my].name, "can_store") and place_type == "store":
@@ -1599,13 +1672,21 @@ while running:
                             place_cell(mx, my, selected_cell["direction"], selected_cell["name"],
                                        properties=adjustables.get(selected_cell["name"], {}))
             if mouse_buttons[2] and not gui.hover("Game"):
-                if 0 <= mx < grid.width and 0 <= my < grid.height:
-                    if grid[mx, my] and cells.get_tag(grid[mx, my].name,
-                                                                  "can_store") and place_type == "store" and \
-                            grid[mx, my].storing is not None:
-                        grid[mx, my].storing = None
-                    elif place_type == "place":
-                        delete_cell(mx, my)
+                if holding_tool():
+                    if selected_cell["name"] == "hydrate":
+                        if 0 <= mx < grid.width and 0 <= my < grid.height:
+                            grid[mx, my].effects.hydrated = False
+                    elif selected_cell["name"] == "armor":
+                        if 0 <= mx < grid.width and 0 <= my < grid.height:
+                            grid[mx, my].effects.armored = False
+                else:
+                    if 0 <= mx < grid.width and 0 <= my < grid.height:
+                        if grid[mx, my] and cells.get_tag(grid[mx, my].name,
+                                                                      "can_store") and place_type == "store" and \
+                                grid[mx, my].storing is not None:
+                            grid[mx, my].storing = None
+                        elif place_type == "place":
+                            delete_cell(mx, my)
         cam_speed = 60 * dt * 5
         if key_buttons[pygame.K_w]:
             camera_y -= cam_speed
@@ -1656,6 +1737,9 @@ while running:
             draw_win_screen()
             gui.draw("Win Screen")
             gui.draw_tooltip("Win Screen")
+            gui.set_enabled("Win Screen", True)
+        else:
+            gui.set_enabled("Win Screen", False)
     pygame.display.flip()
     dt = clock.tick(120) / 1000
     fps = 1 / dt

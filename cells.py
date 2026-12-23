@@ -77,12 +77,14 @@ chunks = {
     "inertia": ["rotatable inertia"],
     "logic arrows": ["la source", "la arrow", "la blocker"],
     "disabler": ["ifier"],
-    "protector": ["selfprotector"],
-    "nudger": ["missile"],
-    "damager": ["selfdamager"],
+    "nudger": ["missile", "regdun"],
+    "damager": ["minidamager", "monodamager"],
     "patron": ["betrayer"],
     "electrocutor": ["thunder"],
     "copper": ["rod"],
+    "washer": ["monowasher"],
+    "dryer": ["monodryer"],
+    "protector": ["monoprotector"],
 }
 
 
@@ -158,6 +160,13 @@ add_tag("unbreakable", {
     "crusher": unbreakable_sides([0]),
     "copper": unbreakable_to("electrocute"),
     "electrocutor": unbreakable_to("electrocute"),
+    "dryer": unbreakable_to("wash"),
+    "minidryer": unbreakable_to("wash"),
+    "monodryer": unbreakable_to("wash"),
+    "protector": unbreakable_to("damage"),
+    "monoprotector": unbreakable_to("damage"),
+    "miniprotector": unbreakable_to("damage"),
+    "armorer": unbreakable_to("damage"),
 })
 
 add_tag("can_store", {
@@ -291,9 +300,19 @@ def copy_vars(d):
 class EffectList:
     def __init__(self, d=None):
         d = d or {}
-        for var in ["frozen", "thawed", "enabled", "electrocuted", "coppered", "disabled", "protected"]:
-            v = d.get(var, False)
-            setattr(self, var, list(v) if isinstance(v, tuple) else v)
+        for k, v in d.items():
+            setattr(self, k, list(v) if isinstance(v, tuple) else v)
+
+    def __getattr__(self, item):
+        if item.startswith("__") and item.endswith("__"):
+            raise AttributeError(
+                f"'{type(self).__name__}' object has no attribute '{item}'"
+            )
+        return False
+
+    def __setattr__(self, key, value):
+        if self.hydrated and value: return # prevent hydrated cells from gaining effects
+        super().__setattr__(key, value)
 
     def add(self, other):
         for var, v in vars(other).items():
@@ -316,7 +335,8 @@ class EffectList:
         self.remove_same(self)
 
     def copy(self):
-        return EffectList(vars(self))
+        return EffectList({k: [i.copy() if isinstance(i, set) else i for i in v] if isinstance(v, list) else v
+                           for k, v in vars(self).items()})
 
 
 class Cell:
@@ -566,9 +586,12 @@ subticks = [
     make_subtick("freezer"),
     make_subtick("enabler"),
     make_subtick("disabler"),
+    make_subtick("armorer"),
     make_subtick("protector"),
     make_subtick("electrocutor"),
     make_subtick("copper"),
+    make_subtick("dryer"),
+    make_subtick("hydrater"),
     make_subtick("washer"),
     make_subtick("auto crash"),
     make_subtick("logic arrows", simul=True, groups=[["la source", "la arrow"], ["la blocker"]]),
@@ -850,7 +873,7 @@ class Grid:
     def can_damage(self, cell, side=None):
         if not cell: return
         unbreakable = (side is not None and is_unbreakable(cell, "damage", side))
-        protected = cell.effects.protected
+        protected = cell.effects.protected or cell.effects.armored
         return (not unbreakable) and (not protected)
 
     def damage_cell(self, cell, dmg=1, attacker=EMPTY, side=None, vars=None):
@@ -858,16 +881,17 @@ class Grid:
         vars["patrons_passed"] = vars.get("patrons_passed", set())
         if not cell: return True
         if not self.can_damage(cell, side): return False
-        if (patrons:=set(cell.vars.get("patron"))):
+        eff = cell.effects.patroned
+        if eff:
+            patrons = {p for p in eff[1] if self[p.x, p.y] is p}
             patrons -= vars["patrons_passed"]
             patrons.discard(attacker)
             if patrons:
                 patron = random.choice(tuple(patrons))
-                if (attpatrons:=attacker.vars.get("patron")) and patron in attpatrons:
-                    pass
-                else:
+                att = attacker.effects.patroned
+                if not (att and patron in att[1]):
                     nvars = dict(vars)
-                    nvars["patrons_passed"].add(patron)
+                    nvars["patrons_passed"] = set(vars["patrons_passed"]) | {patron}
                     return self.damage_cell(patron, dmg, attacker, side, vars=nvars)
         can_anim = False
         cell_copy = cell.copy()
@@ -886,12 +910,22 @@ class Grid:
             self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name), side)
             run_queue("effect")
 
+    def armor_cell(self, cell, side=None, super=False):
+        if cell:
+            if not super:
+                if side is not None and is_unbreakable(cell, "protect", side): return
+            cell.effects.armored = True
+            self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name), side)
+            run_queue("effect")
+
     def patron_protect_cell(self, cell, patron, side=None):
         if cell and patron:
             if side is not None and is_unbreakable(cell, "protect", side): return
-            cell.vars["patron"] = cell.vars.get("patron", set())
-            if patron in cell.vars["patron"]: return
-            cell.vars["patron"].add(patron)
+            current = cell.effects.patroned
+            patrons = set(current[1]) if current else set()
+            if patron in patrons: return
+            patrons.add(patron)
+            cell.effects.patroned = [True, patrons]
             self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name), patron, side)
             run_queue("effect")
 
@@ -1054,7 +1088,25 @@ class Grid:
     def wash_cell(self, cell, side=None):
         if cell:
             if is_unbreakable(cell, "wash", side): return
+            if cell.effects.dryed: return
             cell.effects.clear()
+            self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name), side)
+            run_queue("effect")
+
+    def hydrate_cell(self, cell, side=None, super=False):
+        if cell:
+            if not super:
+                if is_unbreakable(cell, "wash", side): return
+                if cell.effects.dryed: return
+            cell.effects.clear()
+            cell.effects.hydrated = True
+            self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name), side)
+            run_queue("effect")
+
+    def dry_cell(self, cell, side=None):
+        if cell:
+            if is_unbreakable(cell, "dryed", side): return
+            cell.effects.dryed = True
             self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name), side)
             run_queue("effect")
 
@@ -1081,7 +1133,8 @@ class Grid:
 
         f = deepcopy(direction)
         nx, ny = x + f.x, y + f.y
-        vars["end"] = self[nx, ny]
+        vars["end"] = self[nx, ny].copy()
+        vars["end_raw"] = self[nx, ny]
         return nx, ny, f, vars
 
     def step_forward(self, x, y, direction, vars=None):
@@ -1219,6 +1272,16 @@ class Grid:
             nx, ny, ndir, _ = self.step_forward(x, y, Vector(direction.x, direction.y), vars={"lastcell": self[x, y]})
             front = self[nx, ny]
             if front and not nudge_into(front, to_side(front.direction, to_dir(ndir))):
+                return False
+        return self.push_cell(x, y, Vector(direction.x, direction.y), flags)
+
+    def egdun_cell(self, x, y, direction, flags=None):
+        flags = flags if flags is not None else {}
+        flags["egdun"] = True
+        if self[x, y]:
+            nx, ny, ndir, _ = self.step_forward(x, y, Vector(direction.x, direction.y), vars={"lastcell": self[x, y]})
+            front = self[nx, ny]
+            if not front or nudge_into(front, to_side(front.direction, to_dir(ndir))):
                 return False
         return self.push_cell(x, y, Vector(direction.x, direction.y), flags)
 
@@ -1869,6 +1932,8 @@ class Grid:
     def DoNudger(self, x, y, cell):
         if cell.name == "nudger":
             self.nudge_cell(x, y, to_vec(cell.direction))
+        if cell.name == "regdun":
+            self.egdun_cell(x, y, to_vec(cell.direction))
         if cell.name == "missile":
             ok = self.nudge_cell(x, y, to_vec(cell.direction))
             _, _, _, nvars = self.step_forward(x, y, to_vec(cell.direction))
@@ -1877,6 +1942,7 @@ class Grid:
                     target and self.can_damage(target, to_side(target.direction, cell.direction))):
                 self.damage_cell(target, side=to_side(target.direction, cell.direction), attacker=cell)
                 self.damage_cell(cell, side=to_side(cell.direction, cell.direction))
+
 
     def DoMover(self, x, y, cell):
         if cell.name in ["mover", "skidhi 90", "player mover"]:
@@ -2028,7 +2094,12 @@ class Grid:
             for k, (i, j, c) in neighbor_func(x, y).items():
                 if not c: continue
                 self.damage_cell(c, side=to_side(c.direction, k), attacker=cell)
-        if cell.name == "selfdamager":
+        if cell.name == "monodamager":
+            _, _, ndir, end_vars = self.direct_step_forward(x, y, to_vec(cell.direction))
+            target = end_vars["end_raw"]
+            if target:
+                self.damage_cell(target, side=to_side(target.direction, to_dir(ndir)))
+        if cell.name == "minidamager":
             self.damage_cell(cell)
 
     def DoRepulsor(self, x, y, cell):
@@ -2270,7 +2341,17 @@ class Grid:
         if cell.name == "protector":
             for k, (i, j, c) in neighbor_func(x, y).items():
                 self.protect_cell(c, to_side(c.direction, k))
-        self.protect_cell(cell)
+        if cell.name == "monoprotector":
+            _, _, ndir, end_vars = self.direct_step_forward(x, y, to_vec(cell.direction))
+            target = end_vars["end_raw"]
+            if target:
+                self.protect_cell(target, to_side(target.direction, to_dir(ndir)))
+
+    def DoArmorer(self, x, y, cell):
+        neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
+        if cell.name == "armorer":
+            for k, (i, j, c) in neighbor_func(x, y).items():
+                self.armor_cell(c, to_side(c.direction, k))
 
     def DoPatron(self, x, y, cell):
         neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
@@ -2339,6 +2420,30 @@ class Grid:
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
             for k, (i, j, c) in neighbor_func(x, y).items():
                 self.wash_cell(c, to_side(c.direction, k))
+        if cell.name == "miniwasher":
+            self.wash_cell(cell)
+        if cell.name == "monowasher":
+            _, _, ndir, end_vars = self.direct_step_forward(x, y, to_vec(cell.direction))
+            target = end_vars["end_raw"]
+            if target:
+                self.wash_cell(target, to_side(target.direction, to_dir(ndir)))
+
+    def DoHydrater(self, x, y, cell):
+        if cell.name == "hydrater":
+            neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
+            for k, (i, j, c) in neighbor_func(x, y).items():
+                self.hydrate_cell(c, to_side(c.direction, k))
+
+    def DoDryer(self, x, y, cell):
+        if cell.name == "dryer":
+            neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
+            for k, (i, j, c) in neighbor_func(x, y).items():
+                self.dry_cell(c, to_side(c.direction, k))
+        if cell.name == "monodryer":
+            _, _, ndir, end_vars = self.direct_step_forward(x, y, to_vec(cell.direction))
+            target = end_vars["end_raw"]
+            if target:
+                self.dry_cell(target, to_side(target.direction, to_dir(ndir)))
 
     def DoLogicArrows(self, x, y, cell):
         if cell.name == "la source":
@@ -2359,7 +2464,7 @@ class Grid:
 
     def do_basic_gear(self, gear_x, gear_y, rotation):
         neighbors = self.get_surrounding(gear_x, gear_y, flags={"skip_empty": False})
-        gears = ["cw gear", "ccw gear", "slow cw gear", "slow ccw gear", "fast cw gear", "fast ccw gear", "gyro", "jam"]
+        gears = ["cw gear", "ccw gear", "slow cw gear", "slow ccw gear", "fast cw gear", "fast ccw gear", "180 gear", "gyro", "jam"]
 
         for i, (nx, ny, c) in neighbors.items():
             if not c: continue
