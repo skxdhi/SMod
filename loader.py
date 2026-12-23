@@ -3,7 +3,7 @@ import sys
 import pygame
 from collections import defaultdict
 pygame.init()
-
+print("loading the loader...")
 def resource_path(relative_path):
     if hasattr(sys, '_MEIPASS'):
         return os.path.join(sys._MEIPASS, relative_path)
