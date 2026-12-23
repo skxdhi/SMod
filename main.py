@@ -922,7 +922,15 @@ def to_adj_menu(b):
 
 def quit_game(b):
     global menu
-    menu = "Main Menu"
+    global amb
+    if random.randint(1,50) == 1:
+        menu = "Man"
+        amb.stop()
+        amb = audio["man"]
+        amb.play(loops=-1)
+    else:
+        menu = "Main Menu"
+    
 
 def open_game_menu(b):
     gui.add(ui.Popup({
@@ -998,7 +1006,7 @@ settings_button = gui.add(ui.ImageButton(160, 190, 120, 120, images["transmitter
                                          compose(lambda x: play_sound("click"), go_to_settings),
                                          anchor="center-bottom", name="Settings"), "Main Menu")
 
-#######################################
+#####################################
 
 gui.add(ui.Slider(
     50, 50, 500, 50,
@@ -1545,7 +1553,6 @@ def pick_cell(x, y):
 dt = 0
 amb = audio[random.choice(["Combine Like Terms","Cells And More Cells","Scrambled Cells"])]
 amb.play(loops=-1)
-
 fps = 0
 
 with open(resource_path("credits.txt"), "r", encoding="utf-8") as file:
