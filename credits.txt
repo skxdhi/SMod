@@ -4,7 +4,7 @@ Physical Generator / theguywithdiscrod_10438_22825 (Codev): Helped out with menu
 and also named "Cells And More Cells" soundtrack
 
 The Inertia Cell / pichatnik: Helped with alot of textures, suggested Physical Trash, LA Cells, Brightness category, Coin, Anti Coin, Coin Diverger
-Jump Trash, Slow Mover (suggested as "crawler"), Bulk Trash/Enemy, Repulsor
+Jump Trash, Slow Mover (suggested as "crawler"), Bulk Trash/Enemy, Repulsor, Armor, Temperature Cells, Hydrater, Effect Tool, Coin Tool
 
 The Whisker Cell / david3693_: Puller, Advancer, Slow & Fast Gears
 

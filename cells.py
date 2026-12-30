@@ -64,7 +64,8 @@ chunks = {
                 "adjustable rotator"],
     "gear": ["cw gear", "ccw gear", "slow cw gear", "slow ccw gear",
              "fast cw gear", "fast ccw gear", "180 gear"],
-    "generator": ["cw generator", "ccw generator", "single cell generator"],
+    "minigear": ["cw minigear", "ccw minigear", "180 minigear"],
+    "generator": ["cw generator", "ccw generator", "single cell generator", "physical generator", "backgenerator"],
     "super generator": ["cw super generator", "ccw super generator"],
     "mover": ["leaper", "hydra", "skidhi 90", "slow mover", "player mover",
               "crusher", "purple mover", "bird", "bee", "fast mover", "crash mover"],
@@ -85,6 +86,8 @@ chunks = {
     "washer": ["monowasher"],
     "dryer": ["monodryer"],
     "protector": ["monoprotector"],
+    "temperature": ["icebinder", "colder", "warmer", "overheater"],
+    "opstatus": ["standbyer", "shutdowner", "nonsleeper", "overloader"],
 }
 
 
@@ -174,6 +177,7 @@ add_tag("can_store", {
     "meta": True,
     "metageneratable": True,
     "ifier": True,
+    "present": True,
 })
 
 add_tag("cannot_disable", {
@@ -203,6 +207,7 @@ add_tag("isdestroyer", {
     "omega trash": basic_destroy,
     "physical trash": basic_destroy,
     "enemy": basic_destroy,
+    "friend": basic_destroy,
     "weak enemy": basic_destroy,
     "strong enemy": basic_destroy,
     "balanced enemy": basic_destroy,
@@ -214,6 +219,13 @@ add_tag("isdestroyer", {
     "spooner": spooner_destroy,
     "missile": basic_destroy,
     "googler": basic_destroy,
+    "neutral": basic_destroy,
+    "fiend": basic_destroy,
+    "defendant": basic_destroy,
+    "victim": basic_destroy,
+    "burden": basic_destroy,
+    "opponent": basic_destroy,
+    "unformant": basic_destroy,
 })
 
 add_tag("collectable", {
@@ -441,6 +453,8 @@ class Cell:
                     target[key] = value
 
     def set(self, other):
+        self.__class__ = other.__class__
+        self.__dict__.clear()
         self.__dict__.update(dict(other.__dict__))
         present_names.add(self.name)
 
@@ -561,6 +575,35 @@ add_tag("is_neutral", {
     "player mover": True,
     "anti player": True,
     "puller player": True,
+    "neutral": True,
+})
+
+add_tag("is_friend", {
+    "friend": True,
+})
+
+add_tag("is_fiend", {
+    "fiend": True,
+})
+
+add_tag("is_defendant", {
+    "defendant": True,
+})
+
+add_tag("is_victim", {
+    "victim": True,
+})
+
+add_tag("is_burden", {
+    "burden": True,
+})
+
+add_tag("is_opponent", {
+    "opponent": True,
+})
+
+add_tag("is_unformant", {
+    "unformant": True,
 })
 
 def get_enemy_tag(cell):
@@ -568,6 +611,20 @@ def get_enemy_tag(cell):
         return "enemy"
     if get_tag(cell.name, "is_neutral"):
         return "neutral"
+    if get_tag(cell.name, "is_friend"):
+        return "friend"
+    if get_tag(cell.name, "is_fiend"):
+        return "fiend"
+    if get_tag(cell.name, "is_defendant"):
+        return "defendant"
+    if get_tag(cell.name, "is_victim"):
+        return "victim"
+    if get_tag(cell.name, "is_burden"):
+        return "burden"
+    if get_tag(cell.name, "is_opponent"):
+        return "opponent"
+    if get_tag(cell.name, "is_unformant"):
+        return "unformant"
     return None
 
 def make_subtick(chunk, condition=None, directional=False, postqueue=None, simul=False, reversed=False, groups=None):
@@ -578,47 +635,6 @@ def make_subtick(chunk, condition=None, directional=False, postqueue=None, simul
     if postqueue is not None:
         out["postqueue"] = postqueue
     return out
-
-
-subticks = [
-    make_subtick("patron"),
-    make_subtick("thawer"),
-    make_subtick("freezer"),
-    make_subtick("enabler"),
-    make_subtick("disabler"),
-    make_subtick("armorer"),
-    make_subtick("protector"),
-    make_subtick("electrocutor"),
-    make_subtick("copper"),
-    make_subtick("dryer"),
-    make_subtick("hydrater"),
-    make_subtick("washer"),
-    make_subtick("auto crash"),
-    make_subtick("logic arrows", simul=True, groups=[["la source", "la arrow"], ["la blocker"]]),
-    make_subtick("converter", directional=True),
-    make_subtick("mirror", directional=True),
-    make_subtick("intaker", directional=True),
-    make_subtick("super generator", directional=True),
-    make_subtick("generator", directional=True),
-    make_subtick("gear", postqueue="postrotate"),
-    make_subtick("rotator", postqueue="postrotate"),
-    make_subtick("redirector"),
-    make_subtick("inertia"),
-    make_subtick("impulsor"),
-    make_subtick("repulsor"),
-    make_subtick("damager"),
-    make_subtick("driller", directional=True),
-    make_subtick("super puller", directional=True),
-    make_subtick("puller", directional=True),
-    make_subtick("steer"),
-    make_subtick("super mover", directional=True, reversed=True),
-    make_subtick("mover", directional=True, reversed=True),
-    make_subtick("nudger", directional=True),
-    make_subtick("super coin extractor", directional=True),
-    make_subtick("coin extractor", directional=True),
-    make_subtick("player", directional=True),
-    make_subtick("spooner", directional=True),
-]
 
 
 class Grid:
@@ -670,7 +686,7 @@ class Grid:
                 yield x, y, self[x, y]
 
     def count_enemies(self):
-        counts = {"enemy": 0, "neutral": 0}
+        counts = {"enemy": 0, "neutral": 0, "friend": 0, "fiend": 0, "defendant": 0, "victim": 0, "burden": 0, "opponent": 0, "unformant": 0}
         for etag, _ in counts.items():
             counts[etag] = sum([(1 if get_enemy_tag(cell) == etag else 0) for x, y, cell in self])
         return counts
@@ -679,8 +695,18 @@ class Grid:
         if not self.init_enemy_counts:
             return None
         counts = self.count_enemies()
-        if self.init_enemy_counts["neutral"] and counts["neutral"] == 0: return "lose"
+        if counts["unformant"] != self.init_enemy_counts["unformant"]: return "something else"
+
+        if counts["friend"] < self.init_enemy_counts["friend"]: return "lose"
+        if counts["opponent"] != self.init_enemy_counts["opponent"]: return "lose"
+        if counts["burden"] > self.init_enemy_counts["burden"]: return "lose"
+
+        if counts["victim"] != self.init_enemy_counts["victim"]: return "win"
+        if counts["defendant"] > self.init_enemy_counts["defendant"]: return "win"
+        if counts["fiend"] < self.init_enemy_counts["fiend"]: return "win"
         if self.init_enemy_counts["enemy"] and counts["enemy"] == 0: return "win"
+
+        if self.init_enemy_counts["neutral"] and counts["neutral"] == 0: return "lose"
         return None
 
     def clear(self):
@@ -691,6 +717,53 @@ class Grid:
                     grid[x, y] = Cell(0, "ghost")
 
     def update_cells(self):
+        subticks = [
+            make_subtick("patron"),
+            make_subtick("thawer"),
+            make_subtick("freezer"),
+            make_subtick("enabler"),
+            make_subtick("disabler"),
+            make_subtick("opstatus"),
+            make_subtick("restarter"),
+            lambda: [self.UpdateOpstatus(cell) for _, _, cell in self if cell],
+            make_subtick("temperature"),
+            make_subtick("tepider"),
+            lambda: [self.UpdateTemperature(cell) for _, _, cell in self if cell],
+            make_subtick("armorer"),
+            make_subtick("protector"),
+            make_subtick("electrocutor"),
+            make_subtick("copper"),
+            make_subtick("dryer"),
+            make_subtick("hydrater"),
+            make_subtick("washer"),
+            make_subtick("auto crash"),
+            make_subtick("logic arrows", simul=True, groups=[["la source", "la arrow"], ["la blocker"]]),
+            make_subtick("converter", directional=True),
+            make_subtick("mirror", directional=True),
+            make_subtick("intaker", directional=True),
+            make_subtick("super generator", directional=True),
+            make_subtick("generator", directional=True),
+            make_subtick("minigear", postqueue="postrotate"),
+            make_subtick("gear", postqueue="postrotate"),
+            make_subtick("rotator", postqueue="postrotate"),
+            make_subtick("redirector"),
+            make_subtick("inertia"),
+            make_subtick("impulsor"),
+            make_subtick("repulsor"),
+            make_subtick("damager"),
+            make_subtick("driller", directional=True),
+            make_subtick("super puller", directional=True),
+            make_subtick("puller", directional=True),
+            make_subtick("steer"),
+            make_subtick("super mover", directional=True, reversed=True),
+            make_subtick("mover", directional=True, reversed=True),
+            make_subtick("nudger", directional=True),
+            make_subtick("super coin extractor", directional=True),
+            make_subtick("coin extractor", directional=True),
+            make_subtick("player", directional=True),
+            make_subtick("spooner", directional=True),
+            lambda: [self.undisable_cell(cell) for _, _, cell in self if cell],
+        ]
         active_cells = []
         present_names.clear()
         for x in range(self.width):
@@ -701,6 +774,9 @@ class Grid:
                     present_names.add(cell.name)
 
         for subtick in subticks:
+            if callable(subtick):
+                subtick()
+                continue
             if subtick["directional"]:
                 self.directional_subtick(subtick["chunk"], subtick["condition"], active_cells,
                                          reversed=subtick["reversed"])
@@ -711,14 +787,6 @@ class Grid:
                 self.subtick(subtick["chunk"], subtick["condition"], active_cells, reversed=subtick["reversed"])
             if "postqueue" in subtick:
                 run_queue(subtick["postqueue"])
-
-        for x, y, cell in self:
-            if not cell: continue
-            if cell.name == "disablestorage":
-                c = cell.storing_raw
-                if c is None: continue
-                c.direction = cell.direction
-                self[x, y] = c
 
     def directional_subtick(self, chunkid, condition, active_cells, reversed=False):
         if {chunkid}.union(chunks.get(chunkid, [])).isdisjoint(present_names): return
@@ -980,8 +1048,10 @@ class Grid:
     def thaw_cell(self, cell, side=None):
         if cell:
             if side is not None and is_unbreakable(cell, "thaw", side): return
-            cell.effects.thawed = True
-            cell.effects.frozen = False
+            if cell.effects.temperature != "icebinded":
+                cell.effects.thawed = True
+                cell.effects.frozen = False
+            if cell.effects.temperature == "colded": cell.effects.temperature = None
             self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name), side)
             run_queue("effect")
 
@@ -989,7 +1059,7 @@ class Grid:
         if amt == 0: return
         if cell:
             if side is not None and is_unbreakable(cell, "rotate", side): return
-            if cell.name == "gyro":
+            if cell.name in ["gyro", "joint"]:
                 applied = self.take_srot(cell, amt)
                 if applied != 0:
                     queue_task("postrotate", lambda: self.DoGyro(cell, applied))
@@ -1032,56 +1102,45 @@ class Grid:
             if is_unbreakable(cell, "redirect", side): return
             cell.direction = direction
 
-    def disable_cell(self, cell):
+    def disable_cell(self, cell, new=None):
         if not cell: return
         if cell.name == "disablestorage": return
         if cell.effects.enabled: return
         if get_tag(cell.name, "cannot_disable"): return
         oldx = cell.oldx if cell.oldx is not None else cell.x
         oldy = cell.oldy if cell.oldy is not None else cell.y
-        cell.effects.disabled = True
-        new_cell = Cell(
-            cell.direction,
-            "disablestorage",
-            oldx=oldx,
-            oldy=oldy,
-            olddirection=cell.olddirection,
-            effects=cell.effects.copy(),
-            eaten=list(cell.eaten),
-        )
-        new_cell.storing = cell.copy()
+        inner = cell.copy()
+        effects = cell.effects.copy()
+        effects.disabled = True
+        effects.ifyed = bool(new)
+        if new is None:
+            new_cell = Cell(cell.direction, "disablestorage")
+        else:
+            new_cell = new.copy()
+        new_cell.x, new_cell.y = cell.x, cell.y
+        new_cell.oldx, new_cell.oldy = oldx, oldy
+        new_cell.olddirection = cell.olddirection
+        new_cell.eaten = list(cell.eaten)
+        new_cell.effects = effects
+        new_cell.vars["disable_storing"] = inner
         cell.set(new_cell)
         self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name))
         run_queue("effect")
 
-    def ify_cell(self, cell, ify):
-        if not cell: return
-        if cell.vars.get("ify", None) is not None: return
-        if cell.effects.enabled: return
-        if get_tag(cell.name, "cannot_disable"): return
-        if ify is None: return
-
-        oldx = cell.oldx if cell.oldx is not None else cell.x
-        oldy = cell.oldy if cell.oldy is not None else cell.y
-
-        ify = ify.copy()
-        ify.oldx = oldx
-        ify.oldy = oldy
-        ify.vars["ify"] = cell
-
-        cell.set(ify)
-        self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name))
-        run_queue("effect")
+    def undisable_cell(self, cell):
+        if not (inner := cell.vars.get("disable_storing")): return
+        inner.x, inner.y = cell.x, cell.y
+        inner.oldx, inner.oldy, inner.olddirection, inner.eaten = cell.oldx, cell.oldy, cell.olddirection, cell.eaten
+        inner.effects.disabled = False
+        inner.effects.ifyed = False
+        cell.set(inner)
 
     def enable_cell(self, cell):
         if not cell: return
-        if cell.name == "disablestorage":
-            cell.set(cell.storing_raw)
-        if cell.vars.get("ify", None) is not None:
-            cell.vars["ify"].oldx = cell.oldx
-            cell.vars["ify"].oldy = cell.oldy
-            cell.set(cell.vars["ify"])
-        cell.effects.enabled = True
+        if cell.effects.status not in ["shutdowned", "overloaded"]:
+            self.undisable_cell(cell)
+            cell.effects.enabled = True
+        if cell.effects.status == "standbyed": cell.effects.status = None
         self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name))
         run_queue("effect")
 
@@ -1107,6 +1166,33 @@ class Grid:
         if cell:
             if is_unbreakable(cell, "dryed", side): return
             cell.effects.dryed = True
+            self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name), side)
+            run_queue("effect")
+
+    def temper_cell(self, cell, temperature, side=None, super=False):
+        if cell:
+            if not super and is_unbreakable(cell, ("freeze" if temperature in ["cold", "icebind"] else ("thaw" if temperature in ["warm", "overheat"] else "")), side): return
+            cell.effects.temperature = temperature
+            self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name), temperature, side)
+            run_queue("effect")
+
+    def opstatus_cell(self, cell, status, side=None):
+        if cell:
+            if status in ["shutdowned", "standbyed"] and get_tag(cell.name, "cannot_disable"): return
+            cell.effects.status = status
+            self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name), status, side)
+            run_queue("effect")
+
+    def tepid_cell(self, cell, side=None):
+        if cell:
+            if is_unbreakable(cell, "tepid", side): return
+            cell.effects.temperature = False
+            self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name), side)
+            run_queue("effect")
+
+    def restart_cell(self, cell, side=None):
+        if cell:
+            cell.effects.status = False
             self.do_effect_spreader(cell.x, cell.y, cell, getattr(self, inspect.currentframe().f_code.co_name), side)
             run_queue("effect")
 
@@ -1139,12 +1225,12 @@ class Grid:
 
     def step_forward(self, x, y, direction, vars=None):
         vars = vars if vars is not None else {}
-        vars["base"] = vars["lastcell"].copy() if vars.get("lastcell") is not None else None
         vars["lastcell"] = vars["lastcell"].copy() if vars.get("lastcell") is not None else None
         vars["blocked"] = False
         end_x, end_y = x, y
         start_x, start_y = x, y
         loops = 0
+        cont = True
         while True:
             if vars["blocked"]:
                 break
@@ -1160,54 +1246,55 @@ class Grid:
                 break
             else:
                 side = to_side(cell.direction, cdir)
+
                 if cell.name == "curve diverger":
                     if side == 0:
                         direction.rotate(-1)
                     elif side == 1:
                         direction.rotate(1)
                     else:
-                        break
+                        cont = False
                 elif cell.name == "acute curve diverger":
                     if side == 0:
                         direction.rotate(-1.5)
                     elif side == 0.5:
                         direction.rotate(1.5)
                     else:
-                        break
+                        cont = False
                 elif cell.name == "obtuse curve diverger":
                     if side == 0:
                         direction.rotate(-0.5)
                     elif side == 1.5:
                         direction.rotate(0.5)
                     else:
-                        break
+                        cont = False
                 elif cell.name == "straight diverger":
                     if side % 2 == 0:
                         pass
                     else:
-                        break
+                        cont = False
                 elif cell.name == "bicurve diverger":
                     if side % 2 == 0:
                         direction.rotate(-1)
                     elif side % 2 == 1:
                         direction.rotate(1)
                     else:
-                        break
+                        cont = False
                 elif cell.name == "bistraight diverger":
                     if side % 1 == 0:
                         pass
                     else:
-                        break
+                        cont = False
                 elif cell.name == "diode diverger":
                     if side == 2:
                         pass
                     else:
-                        break
+                        cont = False
                 elif cell.name == "loop diverger":
                     if side == 2:
                         direction.rotate(2)
                     else:
-                        break
+                        cont = False
                 elif cell.name == "coin diverger":
                     if vars["lastcell"]:
                         if vars["lastcell"].vars["coins"] >= cell.properties["Cost"]:
@@ -1215,7 +1302,16 @@ class Grid:
                         else:
                             vars["blocked"] = True
                 else:
+                    cont = False
+
+                if not cont:
                     break
+                else:
+                    if vars["lastcell"]:
+                        if vars["lastcell"].name == "undivergent":
+                            vars["lastcell"] = EMPTY
+                        elif vars["lastcell"].name == "sprite":
+                            vars["sprite"] = True
         to_copy = cell.copy()
         to_copy.direction += to_dir(direction) - cell.direction
         vars["end"] = to_copy
@@ -1292,7 +1388,7 @@ class Grid:
         flags["force"] = flags.get("force", 1)
         flags["lastpos"] = (x, y)
         cell = self[x, y]
-        if not cell: return False
+        if not cell: return True
         front = self[tx, ty]
         if direction is None:
             direction = Vector(tx - x, ty - y)
@@ -1378,7 +1474,7 @@ class Grid:
                 break
             to_push.append((oldx, oldy, cx, cy))
             if flags.get("changes") is not None:
-                pending_changes.append((cell, *flags["changes"]))
+                pending_changes.append(flags["changes"])
             lastx, lasty = oldx, oldy
             flags["first"] = False
 
@@ -1395,8 +1491,8 @@ class Grid:
             return False
 
         if not flags.get("test", False):
-            for c, base, modified in pending_changes:
-                c.apply_changes(base, modified)
+            for c, modified in pending_changes:
+                c.set(modified)
             for px, py, pcx, pcy in reversed(to_push):
                 if not self[px, py]: continue
                 self[pcx, pcy] = self[px, py]
@@ -1422,7 +1518,12 @@ class Grid:
         side = to_side(cell.direction, ddir)
         if step_vars["blocked"] and not nudge_into(cell, side):
             return x, y, direction, flags, False
-        flags["changes"] = (step_vars["base"], step_vars["lastcell"]) if step_vars["lastcell"] is not None else None
+        if step_vars.get("sprite"):
+            flags["changes"] = None
+            self[x, y] = None
+            flags["break"] = True
+            return x, y, direction, flags, True
+        flags["changes"] = (cell, step_vars["lastcell"]) if step_vars["lastcell"] is not None else None
         front_cell = self[nx, ny]
 
         lastpos = flags["lastpos"]
@@ -1500,6 +1601,9 @@ class Grid:
                 flags["force"] = 0
         elif cell.name in ["inertia", "rotatable inertia"]:
             cell.vars["momentum"] = {"direction": direction, "force": flags["force"]}
+
+        if cell.name in ["balloon", "present"] and not flags.get("balloon"):
+            flags["balloon"] = cell
 
         if self.get_coin_price(cell) is not None:
             if lastpos is not None and self[*lastpos]:
@@ -1611,7 +1715,7 @@ class Grid:
                 self[x, y] = downcopy
                 self.push_cell(x, y, to_vec(down_dir), {"replacecell": None, "ignore_first": True})
         if cell.name in ["enemy", "weak enemy", "strong enemy", "balanced enemy", "bulk enemy", "bread",
-                         "missile"]:
+                         "missile", "neutral", "friend", "fiend", "defendant", "victim", "burden", "opponent", "unformant"]:
             can_collide = True
             if cell.name == "bread":
                 if cell.properties["Numerator"] / cell.properties["Denominator"] > flags["force"]:
@@ -1715,6 +1819,16 @@ class Grid:
             new_dir = to_dir(direction)
             self[x, y].direction = (self[x, y].direction + new_dir - old_dir)
 
+        if not success:
+            if flags.get("balloon"):
+                if flags["balloon"].name == "balloon": self.delete_cell(flags["balloon"])
+                if flags["balloon"].name == "present":
+                    storing = flags["balloon"].storing
+                    storing.x, storing.oldx, storing.y, storing.oldy = flags["balloon"].x, flags["balloon"].oldx, flags["balloon"].y, flags["balloon"].oldy
+                    flags["balloon"].set(storing)
+                flags["balloon"] = None
+                play_sound("pop")
+
         return nx, ny, direction, flags, success
 
     def pull_cell(self, x, y, direction, flags=None):
@@ -1725,6 +1839,7 @@ class Grid:
         flags["force"] = flags.get("force", 1)
         flags["first"] = True
         flags["changes"] = []
+        flags["vanish"] = []
         direction = Vector(direction.x, direction.y)
 
         to_pull = []
@@ -1761,8 +1876,10 @@ class Grid:
             return False
 
         if not flags.get("test", False):
-            for c, base, modified in flags["changes"]:
-                c.apply_changes(base, modified)
+            for c, modified in flags["changes"]:
+                c.set(modified)
+            for vx, vy in flags["vanish"]:
+                self[vx, vy] = None
             for px, py, pcx, pcy in to_pull:
                 if not self.nudge_cell_to(px, py, pcx, pcy):
                     if (px, py) == (x, y): return False
@@ -1787,6 +1904,10 @@ class Grid:
         fx, fy, fdir, _ = self.step_forward(x, y, pull_dir.copy(), vars=front_vars)
         if front_vars["blocked"] and not nudge_into(cell, side):
             return x, y, direction, flags, False
+        if front_vars.get("sprite"):
+            if not flags.get("test", False):
+                self[x, y] = None
+            front_vars["lastcell"] = None
         bx, by, bdir, _ = self.step_backward(x, y, pull_dir.copy())
         back_cell = self[bx, by]
 
@@ -1797,14 +1918,16 @@ class Grid:
 
         changes = flags.setdefault("changes", [])
         if front_vars["lastcell"] is not None:
-            changes.append((cell, front_vars["base"], front_vars["lastcell"]))
+            changes.append((cell, front_vars["lastcell"]))
         if back_cell:
             back_vars = {"lastcell": back_cell}
             ex, ey, _, _ = self.step_forward(bx, by, bdir.copy(), vars=back_vars)
             if (ex, ey) != (x, y):
                 flags["break"] = True
+            elif back_vars.get("sprite"):
+                flags.setdefault("vanish", []).append((bx, by))
             else:
-                changes.append((back_cell, back_vars["base"], back_vars["lastcell"]))
+                changes.append((back_cell, back_vars["lastcell"]))
 
         flags["frontpos"] = (fx, fy)
         flags["frontdir"] = fdir
@@ -2213,7 +2336,12 @@ class Grid:
             self.rotate_cell(c, current_rot, to_side(c.direction, force_dir))
 
     def DoGyro(self, cell, amt):
-        self.do_basic_gear(cell.x, cell.y, amt)
+        if cell.name == "gyro": self.do_basic_gear(cell.x, cell.y, amt)
+        if cell.name == "joint":
+            nx, ny, _, end_vars = self.direct_step_forward(cell.x, cell.y, to_vec(cell.direction))
+            target = end_vars["end_raw"]
+            if target:
+                self.do_basic_gear(nx, ny, amt)
 
     def DoHelix(self, cell, amt):
         if not cell: return
@@ -2301,9 +2429,17 @@ class Grid:
             g_a.oldx = bx
             g_a.oldy = by
             g_a.direction += front_output
-        if self.push_cell(fx, fy, to_vec((cell.direction + front_output)), {"replacecell": g_a}):
+        if cell.name.startswith("backg"):
+            push = self.push_cell(x, y, -to_vec((cell.direction + front_output)), {"replacecell": g_a})
+        else:
+            push = self.push_cell(fx, fy, to_vec((cell.direction + front_output)), {"replacecell": g_a})
+        if push:
             if cell.name == "single cell generator":
                 cell.vars["full"] = True
+        elif "physical backg" in cell.name:
+            pass
+        elif "physical " in cell.name:
+            self.push_cell(x, y, -to_vec((cell.direction + front_output)), {"replacecell": g_a})
 
     def DoCoinExtractor(self, x, y, cell):
         bx, by, j, back_vars = self.step_backward(x, y, to_vec(cell.direction))
@@ -2380,6 +2516,71 @@ class Grid:
             for nx, ny, ncell in self:
                 self.freeze_cell(ncell)
 
+    def DoOpstatus(self, x, y, cell):
+        if cell.name == "standbyer":
+            neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
+            for k, (i, j, c) in neighbor_func(x, y).items():
+                self.opstatus_cell(c, "standbyed", to_side(c.direction, k))
+        if cell.name == "nonsleeper":
+            neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
+            for k, (i, j, c) in neighbor_func(x, y).items():
+                self.opstatus_cell(c, "nonslept", to_side(c.direction, k))
+        if cell.name == "shutdowner":
+            neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
+            for k, (i, j, c) in neighbor_func(x, y).items():
+                self.opstatus_cell(c, "shutdowned", to_side(c.direction, k))
+        if cell.name == "overloader":
+            neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
+            for k, (i, j, c) in neighbor_func(x, y).items():
+                self.opstatus_cell(c, "overloaded", to_side(c.direction, k))
+
+    def DoTemperature(self, x, y, cell):
+        if cell.name == "colder":
+            neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
+            for k, (i, j, c) in neighbor_func(x, y).items():
+                self.temper_cell(c, "colded", to_side(c.direction, k))
+        if cell.name == "warmer":
+            neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
+            for k, (i, j, c) in neighbor_func(x, y).items():
+                self.temper_cell(c, "warmed", to_side(c.direction, k))
+        if cell.name == "icebinder":
+            neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
+            for k, (i, j, c) in neighbor_func(x, y).items():
+                self.temper_cell(c, "icebinded", to_side(c.direction, k))
+        if cell.name == "overheater":
+            neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
+            for k, (i, j, c) in neighbor_func(x, y).items():
+                self.temper_cell(c, "overheated", to_side(c.direction, k))
+
+    def DoTepider(self, x, y, cell):
+        neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
+        for k, (i, j, c) in neighbor_func(x, y).items():
+            self.tepid_cell(c, to_side(c.direction, k))
+
+    def DoRestarter(self, x, y, cell):
+        neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
+        for k, (i, j, c) in neighbor_func(x, y).items():
+            self.restart_cell(c, to_side(c.direction, k))
+
+    def UpdateTemperature(self, cell):
+        if cell.effects.temperature in ["colded", "icebinded"]:
+            self.freeze_cell(cell)
+        if cell.effects.temperature == "warmed":
+            self.thaw_cell(cell)
+        if cell.effects.temperature == "overheated":
+            cell.effects.frozen = not cell.effects.frozen
+
+    def UpdateOpstatus(self, cell):
+        if cell.effects.status in ["shutdowned", "standbyed"]:
+            self.disable_cell(cell)
+        if cell.effects.status == "nonslept":
+            self.enable_cell(cell)
+        if cell.effects.status == "overloaded":
+            if cell.vars.get("disable_storing"):
+                self.undisable_cell(cell)
+            else:
+                self.disable_cell(cell)
+
     def DoElectrocutor(self, x, y, cell):
         if cell.name == "electrocutor":
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
@@ -2407,7 +2608,7 @@ class Grid:
         if cell.name == "ifier":
             neighbor_func = self.get_neighbors if cell.direction % 1 == 0 else self.get_diagonals
             for k, (i, j, c) in neighbor_func(x, y).items():
-                self.ify_cell(c, cell.storing)
+                self.disable_cell(c, cell.storing)
 
     def DoEnabler(self, x, y, cell):
         if cell.name == "enabler":
@@ -2462,9 +2663,10 @@ class Grid:
             if ncell and cell.vars.get("la_powered", False):
                 self.la_unpower_cell(ncell, to_side(ncell.direction, to_dir(ndir)))
 
-    def do_basic_gear(self, gear_x, gear_y, rotation):
-        neighbors = self.get_surrounding(gear_x, gear_y, flags={"skip_empty": False})
-        gears = ["cw gear", "ccw gear", "slow cw gear", "slow ccw gear", "fast cw gear", "fast ccw gear", "180 gear", "gyro", "jam"]
+    def do_basic_gear(self, gear_x, gear_y, rotation, mini=False):
+        neighbor_func = self.get_surrounding if not mini else self.get_neighbors
+        neighbors = neighbor_func(gear_x, gear_y, flags={"skip_empty": False})
+        gears = ["cw gear", "ccw gear", "slow cw gear", "slow ccw gear", "fast cw gear", "fast ccw gear", "180 gear", "gyro", "jam", "cw minigear", "ccw minigear", "180 minigear"]
 
         for i, (nx, ny, c) in neighbors.items():
             if not c: continue
@@ -2474,7 +2676,7 @@ class Grid:
                 return
 
         ring = [i for i, (_, _, c) in neighbors.items() if c.name != "jelly"]
-        steps = round(rotation * 2)
+        steps = round(rotation * 2) if not mini else rotation
 
         self.rotate_cell_raw(self[gear_x, gear_y], rotation, 0)
 
@@ -2489,7 +2691,7 @@ class Grid:
             to_copy = cell.copy()
             to_copy.anim_center = (gear_x, gear_y)
             self[tx, ty] = to_copy
-            self.rotate_cell(self[tx, ty], rotation, to_side(to_copy.direction, i))
+            self.rotate_cell_raw(self[tx, ty], rotation, to_side(to_copy.direction, i))
 
     def DoGear(self, x, y, cell):
         rotation = (-1 if "ccw" in cell.name else (1 if "cw" in cell.name else (2 if "180" in cell.name else 0)))
@@ -2498,6 +2700,10 @@ class Grid:
         if "fast" in cell.name:
             rotation *= 1.5
         self.do_basic_gear(x, y, rotation)
+
+    def DoMinigear(self, x, y, cell):
+        rotation = (-1 if "ccw" in cell.name else (1 if "cw" in cell.name else (2 if "180" in cell.name else 0)))
+        self.do_basic_gear(x, y, rotation, mini=True)
 
     def DoTransmitter(self, x, y, cell, func, inputs):
         seen = cell.vars.get("_tx")
