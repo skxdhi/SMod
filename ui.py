@@ -218,7 +218,6 @@ class TextButton(ButtonTemplate):
 
 
 class TextInput(ButtonTemplate):
-    """Simple single-line text input. Click to focus, type to edit, Enter to confirm, Escape to cancel."""
     def __init__(self, x, y, width, height, font, initial="", on_confirm=None, on_cancel=None,
                  anchor="top-left", enabled=True, numeric=False, allow_float=False,
                  text_color=(255, 255, 255), bg_color=(40, 40, 40),

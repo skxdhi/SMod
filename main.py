@@ -48,8 +48,9 @@ from loader import images, audio, play_sound
 import cells
 
 player_input = cells.player_input
-grid = cells.grid
+grid = cells.Grid(20, 20)
 saved = None
+saved_ticks = 0
 on_saved_state = False
 Cell = cells.Cell
 pygame.display.set_caption("Cell Machine SMod")
@@ -78,6 +79,8 @@ win_screen = None
 
 images["hydrate"] = images["hydrater"]
 images["armor"] = images["armorer"]
+images["temperature"] = images["icebinder"]
+images["operating status"] = images["shutdowner"]
 celltypes = {
     "mover": {"desc": "Moves one space per tick in the direction it is pointing, pushing the cells in its way."},
     "push": {"desc": "Does absolutely nothing, but cells can still interact with it."},
@@ -96,13 +99,13 @@ celltypes = {
     "ccw generator": {"desc": "Generator whose output is bent counterclockwise."},
     "wall": {"desc": "Immobile, this cell cannot be moved by other cells."},
     "trash": {"desc": "Deletes cells that move into it."},
-    "enemy": {"desc": "A Trash cell that also deletes itself."},
+    "enemy": {"desc": "A Trash cell that also deletes itself, if in a puzzle you win when all enemies are destroyed."},
     "curve diverger": {"desc": "Bends the path of cells that go/look through it by 90 degrees."},
     "freezer": {"desc": "Stops adjacent cells from updating for the rest of the tick."},
     "thawer": {"desc": "Prevents adjacent cells from being frozen."},
     "redirector": {"desc": "Turns adjacent cells to face the direction this cell is facing."},
-    "cw gear": {"desc": "Rotates neighboring cells 90 degrees clockwise around it."},
-    "ccw gear": {"desc": "Rotates neighboring cells 90 degrees counterclockwise around it."},
+    "cw gear": {"desc": "Rotates surrounding cells 90 degrees clockwise around it."},
+    "ccw gear": {"desc": "Rotates surrounding cells 90 degrees counterclockwise around it."},
     "weight": {"desc": "When moved by a physical force, subtracts 1 from the force."},
     "anti weight": {"desc": "When moved by a physical force, adds 1 to the force."},
     "bias": {
@@ -152,7 +155,7 @@ celltypes = {
     "summer": {"desc": "Thaws the entire grid."},
     "puller": {
         "desc": "A Mover that moves the row behind it forwards instead of the row in front of it; Stops if there is a cell in the way."},
-    "player": {"desc": "Moves depending on which arrow key you press."},
+    "player": {"desc": "Moves depending on which arrow key you press, Players are neutral tagged meaning that if all of them die before all enemies die you lose the level."},
     "disabler": {"desc": "Makes adjacent cells act like push cells."},
     "enabler": {"desc": "Prevents adjacent cells from being disabled."},
     "ana rotator": {"desc": "When cells are rotated by this cell twice they get rotated 180 degrees clockwise."},
@@ -197,11 +200,11 @@ celltypes = {
     "slow puller": {"desc": "A Puller that moves every other tick."},
     "leaper puller": {"desc": "A Puller combined with a Leaper."},
     "meta": {"desc": "When a storage like cell hold this cell, it makes it hold a Meta with a decremented index instead. If the index reaches 0 it will have the cell inside of the Meta."},
-    "slow cw gear": {"desc": "Rotates neighboring cells 45 degrees clockwise around it."},
-    "slow ccw gear": {"desc": "Rotates neighboring cells 45 degrees counterclockwise around it."},
-    "180 gear": {"desc": "Rotates neighboring cells 180 degrees around it."},
-    "fast cw gear": {"desc": "Rotates neighboring cells 135 degrees clockwise around it."},
-    "fast ccw gear": {"desc": "Rotates neighboring cells 135 degrees counterclockwise around it."},
+    "slow cw gear": {"desc": "Rotates surrounding cells 45 degrees clockwise around it."},
+    "slow ccw gear": {"desc": "Rotates surrounding cells 45 degrees counterclockwise around it."},
+    "180 gear": {"desc": "Rotates surrounding cells 180 degrees around it."},
+    "fast cw gear": {"desc": "Rotates surrounding cells 135 degrees clockwise around it."},
+    "fast ccw gear": {"desc": "Rotates surrounding cells 135 degrees counterclockwise around it."},
     "jelly": {"desc": "When a Gear tries to move this cell, the Gear will skip it instead."},
     "anti coin": {
         "desc": "When cells collect it, they lose 1 coin from their coin count. Cells can have negative coins (ig debt)."},
@@ -229,7 +232,7 @@ celltypes = {
     "spooner": {"desc": "When cells enter on its two indicated sides, it outputs the first one that came in (handled at the subtick level)."},
     "resistance": {"desc": "Blocks all forces that dont have exactly 1 unit of force."},
     "conductance": {"desc": "Blocks all forces that have exactly 1 unit of force."},
-    "ifier": {"desc": "Makes adjacent cells act like the cell the Ifier is storing."},
+    "ifier": {"desc": "Makes adjacent cells act like the cell the Ifier is storing (works like Disabler if its storing nothing)."},
     "fast puller": {"desc": "A Puller that moves forward twice, (NOT THE SAME AS THE LEAPER PULLER)."},
     "super puller": {"desc": "A Puller that moves forward until it cannot anymore."},
     "coin extractor": {"desc": "Takes an adjustable amount of coins from the cell behind it and gives it to the cell in the front."},
@@ -278,9 +281,39 @@ celltypes = {
     "monoprotector": {"desc": "Prevents itself and the cell its pointing at from being damaged, ignores divergers."},
     "regdun": {"desc": "A Mover that can only move if there is a cell in front of it."},
     "monodamager": {"desc": "Damages the cell its pointing at, ignores divergers."},
+    "colder": {"desc": "Freezes neighboring cells indefinitely until they are thawed."},
+    "icebinder": {"desc": "Freezes neighboring cells indefinitely and cannot be thawed."},
+    "warmer": {"desc": "Thaws neighboring cells indefinitely."},
+    "overheater": {"desc": "Neighboring cells can only tick if they are frozen."},
+    "tepider": {"desc": "Removes temperature effects from neighboring cells."},
+    "standbyer": {"desc": "Disables neighboring cells indefinitely until they are enabled."},
+    "shutdowner": {"desc": "Disables neighboring cells indefinitely and cannot be enabled."},
+    "nonsleeper": {"desc": "Enables neighboring cells indefinitely."},
+    "overloader": {"desc": "Neighboring cells can only tick if they are enabled."},
+    "restarter": {"desc": "Removes operating-status effects from neighboring cells."},
+    "balloon": {"desc": "When this cell is pushed against a wall, it dies."},
+    "present": {"desc": "A Balloon that drops whatever it is storing on death."},
+    "cw minigear": {"desc": "Rotates neighboring cells 90 degrees clockwise around it."},
+    "ccw minigear": {"desc": "Rotates neighboring cells 90 degrees counterclockwise around it."},
+    "180 minigear": {"desc": "Rotates neighboring cells 180 degrees around it."},
+    "joint": {"desc": "When rotated, makes the cell it points towards act like a Gyro."},
+    "undivergent": {"desc": "Becomes air when it goes through a diverger."},
+    "sprite": {"desc": "Gets ignored when it goes through a diverger."},
+    "neutral": {"desc": "A Trash cell that also deletes itself, if in a puzzle you lose when all neutrals are destroyed."},
+    "friend": {"desc": "A Trash cell that also deletes itself, if in a puzzle you lose when amount of friends are less than the initial amount."},
+    "fiend": {"desc": "A Trash cell that also deletes itself, if in a puzzle you win when amount of fiends are less than the initial amount."},
+    "defendant": {"desc": "A Trash cell that also deletes itself, if in a puzzle you win when amount of defendants are greater than the initial amount."},
+    "victim": {"desc": "A Trash cell that also deletes itself, if in a puzzle you win when amount of victims is not the same as the initial amount."},
+    "burden": {"desc": "A Trash cell that also deletes itself, if in a puzzle you win when amount of burdens is greater than the initial amount."},
+    "opponent": {"desc": "A Trash cell that also deletes itself, if in a puzzle you win when amount of opponents is not the same as the initial amount."},
+    "unformant": {"desc": "A Trash cell that also deletes itself, if in a puzzle when you destroy all unformants, you dont win or lose, but something else..."},
+    "physical generator": {"desc": "A Generator that moves backwards when it is blocked to make space for its output."},
+    "backgenerator": {"desc": "A Physical Generator that is always blocked."},
 
-    "hydrate": {"desc": "Enable or Disable Hydrated effect."},
-    "armor": {"desc": "Enable or Disable Armored effect"},
+    "hydrate": {"desc": "Enable or disable Hydrated effect."},
+    "armor": {"desc": "Enable or disable Armored effect"},
+    "temperature": {"desc": "Enable, disable or change Temperature effect."},
+    "operating status": {"desc": "Enable, disable or change Operating Status effect"},
 }
 
 print(f"Cell Count: {len(celltypes)}")
@@ -295,7 +328,7 @@ subcategories = {
     "drillers": ["driller", "slow driller", "fast driller", "super driller"],
     "pushables": ["push", "zero directional", "one directional", "two directional", "slide",
                   "three directional", "random push", "arrow"],
-    "other pushables": ["helix", "lichen", "crash"],
+    "other pushables": ["helix", "lichen", "crash", "balloon", "present"],
     "coins": ["coin", "coin extractor", "super coin extractor", "coin diverger", "anti coin", "adjustable coin", "walrus coin", "chocolate coin"],
     "weights": [["weight", "anti weight", "adjustable weight", "bias"], ["gold", "lead", "nano weight", "anti nano weight"],
                 ["resistance", "adjustable resistance", "conductance", "adjustable conductance"], "component", "bread", "a weight"],
@@ -305,13 +338,13 @@ subcategories = {
     "slow rotators": ["cw 22.5 rotator", "ccw 22.5 rotator", "random 22.5 rotator", "ana rotator",
                       "half ana rotator", "kata rotator", "half kata rotator",
                       "adjustable rotator"],
-    "generators": ["generator", "cw generator", "ccw generator",
+    "generators": [["generator", "cw generator", "ccw generator"], ["physical generator"], ["backgenerator"],
                    "single cell generator"],
     "super generators": ["super generator", "cw super generator", "ccw super generator"],
     "generatables": ["ungeneratable", "monogeneratable", "x generatable", "metageneratable", "spirit"],
     "walls": ["wall", "ghost"],
     "trashes": ["trash", "jump trash", "attack trash", "physical trash", "dextrophysical trash", "levophysical trash", "squish trash", "bulk trash", "omega trash"],
-    "enemies": ["enemy", "weak enemy", "strong enemy", "balanced enemy", "squish enemy", "bulk enemy", "bread"],
+    "enemies": ["enemy", "weak enemy", "strong enemy", "balanced enemy", "squish enemy", "bulk enemy", "neutral", "friend", "fiend", "defendant", "victim", "burden", "opponent", "unformant", "bread"],
     "missiles": ["missile"],
     "divergers": ["curve diverger", "acute curve diverger", "obtuse curve diverger", "bicurve diverger",
                   "straight diverger", "bistraight diverger", "diode diverger", "loop diverger"],
@@ -319,11 +352,11 @@ subcategories = {
     "spooners": ["spooner"],
     "coin divergers": ["coin diverger"],
     "redirectors": ["redirector"],
-    "freezers": ["freezer", "winter", "thawer", "summer"],
-    "disablers": ["disabler", "ifier", "enabler"],
-    "electrocutors": ["electrocutor", "thunder", "copper", "rod"],
-    "gears": [["cw gear", "slow cw gear", "fast cw gear"], ["ccw gear",
-              "slow ccw gear", "fast ccw gear"], ["180 gear"], "gyro", "jam", "jelly"],
+    "freezers": [["freezer", "winter"], ["thawer", "summer"], ["icebinder", "colder", "tepider", "warmer", "overheater"]],
+    "disablers": [["disabler", "ifier", "enabler"], ["shutdowner", "standbyer", "restarter", "nonsleeper", "overloader"]],
+    "electrocutors": [["electrocutor", "thunder"], ["copper", "rod"]],
+    "gears": [["cw gear", "slow cw gear", "fast cw gear", "cw minigear"], ["ccw gear",
+              "slow ccw gear", "fast ccw gear", "ccw minigear"], ["180 gear", "180 minigear"], ["gyro", "joint"], "jam", "jelly"],
     "mirrors": ["mirror"],
     "storing": ["storage", "self", "meta", "void", "metageneratable", "ifier"],
     "repulsors": ["repulsor"],
@@ -338,11 +371,12 @@ subcategories = {
     "protectors": [["protector", "monoprotector", "miniprotector", "armorer"], ["patron", "betrayer"]],
     "transmitters": ["transmitter", "global transmitter"],
     "washers": [["washer", "monowasher", "miniwasher", "hydrater"], ["dryer", "monodryer", "minidryer"]],
+    "divergents": ["undivergent", "sprite"],
 
     "other cheats": ["googler"],
 
     "basic tools": ["eraser", "picker"],
-    "effect tools": ["hydrate", "armor"],
+    "effect tools": ["hydrate", "armor", "temperature", "operating status"],
 }
 
 categories = {
@@ -357,7 +391,7 @@ categories = {
     "Forcers": [subcategories["repulsors"], subcategories["impulsors"], subcategories["gears"],
                 subcategories["mirrors"], images["repulsor"]],
     "Destroyers": [subcategories["trashes"], subcategories["enemies"], subcategories["missiles"], subcategories["damagers"],  images["trash"]],
-    "Divergers": [subcategories["divergers"], subcategories["forkers"], subcategories["spooners"], subcategories["coin divergers"], images["curve diverger"]],
+    "Divergers": [subcategories["divergers"], subcategories["forkers"], subcategories["spooners"], subcategories["coin divergers"], subcategories["divergents"], images["curve diverger"]],
     "Effect Givers": [subcategories["freezers"], subcategories["disablers"], subcategories["electrocutors"], subcategories["protectors"], subcategories["transmitters"], subcategories["washers"], images["freezer"]],
     "Other": [subcategories["storing"], subcategories["brightness"], subcategories["coins"],
               subcategories["logic arrows"], subcategories["crashers"], subcategories["omegas"],
@@ -471,6 +505,9 @@ adjustables = {
     ],
     "armor": [
         make_adj_element("Option", "Enable", "Options", options={"Enable": "armorer", "Disable": "washer"}),
+    ],
+    "temperature": [
+        make_adj_element("Option", "Disable", "Options", options={"Icebind": "icebinder", "Cold": "colder", "Warm": "warmer", "Overheat": "overheater", "Disable": "tepider"}),
     ],
 }
 
@@ -870,6 +907,9 @@ def draw_win_screen():
     if win_screen == "lose":
         title = very_big_font.render("You Lose...", True, (255, 0, 0))
         screen.blit(title, (screen.get_width()/2 - title.get_width()/2, 100))
+    if win_screen == "something else":
+        title = very_big_font.render("Something else..?", True, (0, 255, 255))
+        screen.blit(title, (screen.get_width()/2 - title.get_width()/2, 100))
 
 
 rebuild_adj_menu()
@@ -896,10 +936,10 @@ def step_sim(b):
     global stepping, sim_running, sim_button, lerp_time
     stepping = True
 
-
 def save_state(b):
-    global saved, load_state_button
+    global saved, saved_ticks, load_state_button
     saved = deepcopy(grid.grid)
+    saved_ticks = grid.ticks
     b.enabled = False
     load_state_button.enabled = False
 
@@ -910,6 +950,8 @@ def load_state(b):
         toggle_sim(sim_button)
     lerp_time = 1
     grid.grid = deepcopy(saved)
+    grid.ticks = saved_ticks
+    grid.eaten = []
     b.enabled = False
     save_state_button.enabled = False
 
@@ -945,6 +987,11 @@ def win_continue(b):
     puzzle = False
     win_screen = None
 
+def win_retry(b):
+    global menu, puzzle, win_screen
+    win_screen = None
+    load_state(load_state_button)
+
 sim_button = gui.add(ui.ImageButton(20, 20, 70, 70, images["mover"], toggle_sim, name="Play / Pause",
                                     group="Simulation Button"), "Game")
 step_button = gui.add(ui.ImageButton(95, 20, 70, 70, images["nudger"], step_sim, name="Step",
@@ -962,7 +1009,10 @@ adj_button = gui.add(ui.ImageButton(170, 20, 70, 70, images["edit"],
                                     name="Edit Properties", group="Simulation Button"), "Game")
 
 puzzle_continue_button = gui.add(ui.ImageButton(0, 120, 70, 70, images["mover"], win_continue, name="Continue",
-                                    group="Win Screen Button", anchor="center-bottom"), "Win Screen")
+                                    group="Win Screen Button", anchor="center-bottom", enabled=False), "Win Screen")
+
+puzzle_retry_button = gui.add(ui.ImageButton(0, 120, 70, 70, images["180 rotator"], win_retry, name="Retry",
+                                    group="Win Screen Button", anchor="center-bottom", enabled=False), "Win Screen")
 
 def go_to_game(b):
     def _play():
@@ -1042,18 +1092,20 @@ def draw_text(x, y, direction, name, flags, text, outline=False, color=(255, 255
     f["source"] = get_text_surf(text, color, scale)
     draw_cell(x, y, direction, name, f)
 
-def draw_storage(x, y, direction, name, flags):
-    f = dict(flags)
-    f["raw"] = True
-    draw_cell(x, y, direction, name, f)
-    f_s = dict(flags)
-    if flags.get("size"):
-        f_s["size"] *= 0.5
-    else:
-        f_s["size"] = 0.5
-    if (stored := f_s["cell"].storing_raw) is not None:
-        f_s["cell"] = stored
-        draw_cell(x, y, stored.direction, stored.name, f_s)
+def draw_storage(offset_y=0, offset_x=0, offset_size=0.5):
+    def wrapper(x, y, direction, name, flags):
+        f = dict(flags)
+        f["raw"] = True
+        draw_cell(x, y, direction, name, f)
+        f_s = dict(flags)
+        if flags.get("size"):
+            f_s["size"] *= offset_size
+        else:
+            f_s["size"] = offset_size
+        if (stored := f_s["cell"].storing_raw) is not None:
+            f_s["cell"] = stored
+            draw_cell(x+offset_x, y+offset_y, stored.direction, stored.name, f_s)
+    return wrapper
 
 def draw_texter(x, y, direction, name, flags):
     txt = str(flags["cell"].properties["Text"])
@@ -1090,14 +1142,15 @@ def draw_value(value_name, offset_y=0, offset_x=0, offset_size=1):
     return wrapper
 
 draw_funcs = {
-    "storage": draw_storage,
+    "storage": draw_storage(),
     "texter": draw_texter,
     "single cell generator": draw_single_cell_generator,
-    "meta": draw_storage,
-    "metageneratable": draw_storage,
+    "meta": draw_storage(),
+    "metageneratable": draw_storage(),
     "la arrow": draw_la,
-    "ifier": draw_storage,
+    "ifier": draw_storage(),
     "la blocker": draw_la,
+    "present": draw_storage(offset_size=1/4, offset_y=1/8),
 }
 
 after_draw_funcs = {
@@ -1241,14 +1294,14 @@ def draw_grid():
                           lerp_angle(eaten.olddirection, eaten._direction, lerp_time), eaten.name,
                           flags={"eaten": True, "x": None, "y": None, "cell": eaten})
 
-            if cell.vars.get("ify", None) is None:
+            if (inner:=cell.vars.get("disable_storing")) is None or not cell.effects.ifyed:
                 draw_cell(draw_x, draw_y,
                           lerp_angle(cell.olddirection, cell._direction, lerp_time),
                           cell.name, flags={"x": x, "y": y, "cell": cell})
             else:
                 draw_cell(draw_x, draw_y,
-                          lerp_angle(cell.vars["ify"].olddirection, cell.vars["ify"]._direction, lerp_time),
-                          cell.vars["ify"].name, flags={"x": x, "y": y, "cell": cell.vars["ify"]})
+                          lerp_angle(inner.olddirection, inner._direction, lerp_time),
+                          inner.name, flags={"x": x, "y": y, "cell": inner})
                 draw_cell(draw_x, draw_y,
                           lerp_angle(cell.olddirection, cell._direction, lerp_time),
                           "effects/ified", flags={"x": x, "y": y})
@@ -1279,10 +1332,28 @@ def draw_grid():
             if cell.vars["coins"] != 0:
                 draw_cell(draw_x, draw_y, 0, "coins", flags={"x": x, "y": y})
                 draw_text(draw_x, draw_y-0.325, 0, "coins", {"x": x, "y": y}, str(cell.vars["coins"]))
+
+
+            special_effects = [
+                "temperature",
+                "frozen",
+                "thawed",
+                "status",
+                "enabled",
+                "disabled",
+            ]
             for effect in vars(cell.effects):
+                if effect in special_effects: continue
                 if not getattr(cell.effects, effect): continue
                 if isinstance(effect, list): effect = effect[0]
                 draw_cell(draw_x, draw_y, 0, f"effects/{effect}", flags={"x": x, "y": y})
+            if cell.effects.temperature: draw_cell(draw_x, draw_y, 0, f"effects/{cell.effects.temperature}", flags={"x": x, "y": y})
+            if cell.effects.frozen and not cell.effects.temperature: draw_cell(draw_x, draw_y, 0, "effects/frozen", flags={"x": x, "y": y})
+            if cell.effects.thawed and not cell.effects.temperature: draw_cell(draw_x, draw_y, 0, "effects/thawed", flags={"x": x, "y": y})
+            if cell.effects.status: draw_cell(draw_x, draw_y, 0, f"effects/{cell.effects.status}", flags={"x": x, "y": y})
+            if cell.effects.enabled and not cell.effects.status: draw_cell(draw_x, draw_y, 0, "effects/enabled", flags={"x": x, "y": y})
+            if cell.effects.disabled and not cell.effects.status: draw_cell(draw_x, draw_y, 0, "effects/disabled", flags={"x": x, "y": y})
+
 
 def is_json_serializable(value):
     try:
@@ -1386,6 +1457,8 @@ def reset_cells():
     perm_effects = [
         "armored",
         "hydrated",
+        "temperature",
+        "status",
     ]
     for x, y, cell in grid:
         if cell:
@@ -1403,12 +1476,6 @@ def reset_cells():
             if cell.name[0:3] == "la ":
                 if not cell.vars.get("was_powered"): cell.vars["la_powered"] = False
                 cell.vars["was_powered"] = False
-
-            if cell.vars.get("ify", None) is not None:
-                cell.vars["ify"].oldx = grid[x, y].oldx
-                cell.vars["ify"].oldy = grid[x, y].oldy
-                grid[x, y] = cell.vars["ify"]
-            cell.vars["ify"] = None
 
 
 def do_camera():
@@ -1572,7 +1639,7 @@ while running:
     mx, my = int((mouse_pos[0] + camera_x) // cell_size), int((mouse_pos[1] + camera_y) // cell_size)
     if win_screen:
         stepping = False
-        sim_running = False
+        if sim_running: toggle_sim(sim_button)
     lerp_time = min(lerp_time + dt/update_delay, 1)
     if lerp_time >= 1 and menu == "Game" and (stepping or sim_running):
         lerp_time = 0
@@ -1671,6 +1738,12 @@ while running:
                                 grid.armor_cell(grid[mx, my], super=True)
                             else:
                                 grid[mx, my].effects.armored = False
+                    elif selected_cell["name"] == "temperature":
+                        if 0 <= mx < grid.width and 0 <= my < grid.height:
+                            if adjustables[selected_cell["name"]][0]["current_val"] == "Disable":
+                                grid[mx, my].effects.temperature = False
+                            else:
+                                grid.temper_cell(grid[mx, my], adjustables[selected_cell["name"]][0]["current_val"].lower()+"ed", super=True)
                 else:
                     if 0 <= mx < grid.width and 0 <= my < grid.height:
                         if grid[mx, my] and cells.get_tag(grid[mx, my].name, "can_store") and place_type == "store":
@@ -1686,6 +1759,9 @@ while running:
                     elif selected_cell["name"] == "armor":
                         if 0 <= mx < grid.width and 0 <= my < grid.height:
                             grid[mx, my].effects.armored = False
+                    elif selected_cell["name"] == "temperature":
+                        if 0 <= mx < grid.width and 0 <= my < grid.height:
+                            grid[mx, my].effects.temperature = False
                 else:
                     if 0 <= mx < grid.width and 0 <= my < grid.height:
                         if grid[mx, my] and cells.get_tag(grid[mx, my].name,
@@ -1705,6 +1781,10 @@ while running:
             camera_x -= cam_speed
 
     screen.fill((0,) * 3)
+    if menu == "New Grid":
+        screen.fill((20,) * 3)
+        cool_bg_thing()
+
     if menu == "Game":
         screen.fill((20,) * 3)
         do_camera()
@@ -1744,6 +1824,8 @@ while running:
             draw_win_screen()
             gui.draw("Win Screen")
             gui.draw_tooltip("Win Screen")
+            puzzle_continue_button.enabled = win_screen == "win" or win_screen == "something else"
+            puzzle_retry_button.enabled = win_screen == "lose"
             gui.set_enabled("Win Screen", True)
         else:
             gui.set_enabled("Win Screen", False)
