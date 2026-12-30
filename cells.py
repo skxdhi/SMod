@@ -65,7 +65,7 @@ chunks = {
     "gear": ["cw gear", "ccw gear", "slow cw gear", "slow ccw gear",
              "fast cw gear", "fast ccw gear", "180 gear"],
     "minigear": ["cw minigear", "ccw minigear", "180 minigear"],
-    "generator": ["cw generator", "ccw generator", "single cell generator", "physical generator", "backgenerator"],
+    "generator": ["cw generator", "ccw generator", "single cell generator", "physical generator", "backgenerator", "physical backgenerator", "cw backgenerator", "cw physical backgenerator", "ccw backgenerator", "ccw physical backgenerator", "cw physical generator", "ccw physical generator"],
     "super generator": ["cw super generator", "ccw super generator"],
     "mover": ["leaper", "hydra", "skidhi 90", "slow mover", "player mover",
               "crusher", "purple mover", "bird", "bee", "fast mover", "crash mover"],
@@ -178,6 +178,7 @@ add_tag("can_store", {
     "metageneratable": True,
     "ifier": True,
     "present": True,
+    "convert diverger": True,
 })
 
 add_tag("cannot_disable", {
@@ -1099,8 +1100,21 @@ class Grid:
 
     def redirect_cell(self, cell, direction, side):
         if cell:
-            if is_unbreakable(cell, "redirect", side): return
+            if side is not None and is_unbreakable(cell, "redirect", side): return
             cell.direction = direction
+
+    def convert_cell(self, cell, new, side=None):
+        if side is not None and is_unbreakable(cell, "convert", side): return
+        if not new: return
+        copy = new.copy()
+
+        if copy.name == "unconversion":
+            return
+
+        copy.oldcell = cell
+        copy.oldx = cell.oldx
+        copy.oldy = cell.oldy
+        cell.set(copy)
 
     def disable_cell(self, cell, new=None):
         if not cell: return
@@ -1301,6 +1315,9 @@ class Grid:
                             vars["lastcell"].vars["coins"] -= cell.properties["Cost"]
                         else:
                             vars["blocked"] = True
+                elif cell.name == "convert diverger":
+                    if vars["lastcell"]:
+                        self.convert_cell(vars["lastcell"], cell.storing)
                 else:
                     cont = False
 
@@ -2398,26 +2415,17 @@ class Grid:
     def DoConverter(self, x, y, cell):
         bx, by, j, back_vars = self.step_backward(x, y, to_vec(cell.direction))
         copy = back_vars["end"]
-        fx, fy, k, _ = self.step_forward(x, y, to_vec(cell.direction))
+        fx, fy, k, front_vars = self.step_forward(x, y, to_vec(cell.direction))
+        front = front_vars["end_raw"]
         if not copy: return
         g_a = gen_as(copy, to_side(copy.direction, to_dir(j)))
         if g_a is False: return
         copy = g_a
-        if self[fx, fy] and not is_unbreakable(self[fx, fy], "convert", to_side(self[fx, fy].direction, to_dir(k))):
-            if copy is not None:
-                copy.oldcell = self[fx, fy]
-                copy.oldx = fx
-                copy.oldy = fy
-                copy.olddirection = copy.direction
-            self[fx, fy] = copy
+        self.convert_cell(front, copy, to_side(front.direction, to_dir(k)))
 
     def DoGenerator(self, x, y, cell):
-        front_outputs = {
-            "cw generator": 1,
-            "ccw generator": -1,
-        }
         if cell.name == "single cell generator" and cell.vars.get("full", False): return
-        front_output = front_outputs.get(cell.name, 0)
+        front_output = -1 if "ccw " in cell.name else 1 if "cw " in cell.name else 0
         bx, by, j, back_vars = self.step_backward(x, y, to_vec(cell.direction))
         copy = back_vars["end"]
         fx, fy, k, _ = self.step_forward(x, y, to_vec((cell.direction + front_output)))
@@ -2429,16 +2437,21 @@ class Grid:
             g_a.oldx = bx
             g_a.oldy = by
             g_a.direction += front_output
-        if cell.name.startswith("backg"):
+        back = False
+        if "backg" in cell.name:
             push = self.push_cell(x, y, -to_vec((cell.direction + front_output)), {"replacecell": g_a})
+            self.push_cell(bx, by, -to_vec((cell.direction + front_output)))
+            back = True
         else:
             push = self.push_cell(fx, fy, to_vec((cell.direction + front_output)), {"replacecell": g_a})
         if push:
             if cell.name == "single cell generator":
                 cell.vars["full"] = True
         elif "physical backg" in cell.name:
-            pass
+            if back:
+                self.push_cell(fx, fy, to_vec((cell.direction + front_output)), {"replacecell": g_a})
         elif "physical " in cell.name:
+            self.push_cell(bx, by, -to_vec((cell.direction + front_output)))
             self.push_cell(x, y, -to_vec((cell.direction + front_output)), {"replacecell": g_a})
 
     def DoCoinExtractor(self, x, y, cell):
