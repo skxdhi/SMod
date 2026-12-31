@@ -307,7 +307,7 @@ celltypes = {
     "burden": {"desc": "A Trash cell that also deletes itself, if in a puzzle you win when amount of burdens is greater than the initial amount."},
     "opponent": {"desc": "A Trash cell that also deletes itself, if in a puzzle you win when amount of opponents is not the same as the initial amount."},
     "unformant": {"desc": "A Trash cell that also deletes itself, if in a puzzle when you destroy all unformants, you dont win or lose, but something else..."},
-    "physical generator": {"desc": "A Generator that moves backwards when it is blocked to make space for its output."},
+    "physical generator": {"desc": "IT'SSSS MEEEEEEEEEE!!!!A Generator that moves backwards when it is blocked to make space for its output."},
     "backgenerator": {"desc": "A Physical Generator that is always blocked."},
     "physical backgenerator": {"desc": "A Backgenerator that acts like a normal Generator when it cannot go backwards."},
     "cw physical generator": {"desc": "Physical Generator whose output is bent clockwise."},
